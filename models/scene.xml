@@ -1,0 +1,31 @@
+<!--
+  Milestone 1 scene: one free-floating rigid body in zero-g.
+
+  The box stands in for the servicer bus (150 kg, 1.0 x 0.7 x 0.4 m). The "spin"
+  keyframe starts it turning about its intermediate principal axis (body y) with a
+  small wobble, so every so often it flips end over end (the Dzhanibekov or
+  tennis-racket effect) while its angular momentum and kinetic energy stay
+  constant. That makes it a cheap end-to-end check of the engine, the integrator
+  and the renderer.
+
+  Units are SI (m, kg, s). For now the world z axis points "up", away from Earth.
+-->
+<mujoco model="m1-free-body">
+  <compiler angle="radian"/>
+
+  <option timestep="0.001" integrator="RK4" gravity="0 0 0">
+    <flag energy="enable"/>
+  </option>
+
+  <worldbody>
+    <body name="bus" pos="0 0 0">
+      <freejoint name="bus"/>
+      <geom name="bus" type="box" size="0.5 0.35 0.2" mass="150" rgba="0.62 0.6 0.56 1"/>
+    </body>
+  </worldbody>
+
+  <keyframe>
+    <!-- Free-joint qvel: linear velocity in the world frame, then angular velocity in the body frame. -->
+    <key name="spin" qpos="0 0 0 1 0 0 0" qvel="0 0 0 0.02 1.2 0.02"/>
+  </keyframe>
+</mujoco>

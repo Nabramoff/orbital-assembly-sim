@@ -1,0 +1,27 @@
+{
+  "name": "orbital-assembly-sim",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Browser zero-g robotics sim: a free-floating servicer with a 7-joint arm assembling structures in orbit. MuJoCo (WASM) physics, Three.js rendering.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "@mujoco/mujoco": "4.1.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.187.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.8",
+    "vitest": "5.1.0"
+  }
+}
