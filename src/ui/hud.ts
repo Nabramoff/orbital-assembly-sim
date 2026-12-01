@@ -7,6 +7,8 @@ export interface HudRow {
 export class Hud {
   private readonly values = new Map<string, HTMLElement>();
   private readonly subtitle: HTMLElement;
+  private readonly message: HTMLElement;
+  private messageTimer = 0;
 
   constructor(root: HTMLElement, title: string, rows: HudRow[], keys: string) {
     const head = el('div', 'hud-head');
@@ -19,7 +21,16 @@ export class Hud {
       grid.append(el('dt', '', row.label), value);
       this.values.set(row.key, value);
     }
-    root.replaceChildren(head, grid, el('div', 'hud-keys', keys));
+    this.message = el('div', 'hud-message');
+    root.replaceChildren(head, grid, this.message, el('div', 'hud-keys', keys));
+  }
+
+  /** Shows a one-line message under the readouts; it clears itself after `ms` (0 keeps it). */
+  say(text: string, tone: 'info' | 'good' | 'warn' = 'info', ms = 3500): void {
+    this.message.textContent = text;
+    this.message.dataset.tone = tone;
+    clearTimeout(this.messageTimer);
+    if (ms > 0) this.messageTimer = window.setTimeout(() => (this.message.textContent = ''), ms);
   }
 
   set(key: string, text: string): void {

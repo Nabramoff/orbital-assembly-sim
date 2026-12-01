@@ -35,9 +35,14 @@
               <body name="link7" pos="0 0 0.1">
                 <joint name="j7" class="joint_small" axis="0 0 1" range="-3.054 3.054"/>
                 <geom class="housing" fromto="0 0 0 0 0 0.06" size="0.05" mass="1"/>
-                <!-- End effector canister; the latching mechanism arrives in milestone 3. -->
+                <!--
+                  Latching end effector: a canister that swallows a grapple pin. "tool" is the
+                  capture point at its mouth (and the point the IK steers); "seat" is where a
+                  captured pin ends up once the latch draws it in. Both z axes point out of the tool.
+                -->
                 <geom name="effector" class="effector" fromto="0 0 0.06 0 0 0.16" size="0.07" mass="1.5"/>
                 <site name="tool" pos="0 0 0.17" size="0.012"/>
+                <site name="seat" pos="0 0 0.12" size="0.008"/>
               </body>
             </body>
           </body>

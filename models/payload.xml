@@ -1,0 +1,15 @@
+<mujoco>
+  <!--
+    A free-floating 6 kg cargo box with a grapple fixture on top: a pin with a knob that the end
+    effector's canister captures. The "grapple" site marks the capture point; its z axis points out
+    along the pin, so a captured pin faces the tool (tool z opposite grapple z).
+  -->
+  <body name="payload" pos="1.05 0.2 0.05">
+    <freejoint name="payload"/>
+    <geom name="payload" class="payload" type="box" size="0.15 0.15 0.15" mass="6"/>
+    <geom class="fixture_base" fromto="0 0 0.15 0 0 0.17" size="0.06" mass="0.2"/>
+    <geom class="grapple_pin" type="cylinder" fromto="0 0 0.17 0 0 0.26" size="0.015" mass="0.1"/>
+    <geom class="grapple_pin" type="sphere" pos="0 0 0.275" size="0.025" mass="0.05"/>
+    <site name="grapple" pos="0 0 0.275" size="0.01"/>
+  </body>
+</mujoco>

@@ -6,7 +6,7 @@ MuJoCo does the physics, compiled to WebAssembly and running entirely in the bro
 
 **Live:** https://nabramoff.github.io/orbital-assembly-sim/
 
-**Status:** milestone 2 of 7. A free-floating 150 kg servicer with a 7-joint arm and three reaction wheels (idle for now). Scripted arm moves show the coupling: swing the arm one way and the bus turns the other, while total momentum stays fixed.
+**Status:** milestone 3 of 7. Fly the end effector of a free-floating servicer's 7-joint arm and capture a floating payload by its grapple pin. There's no attitude control yet (milestone 4), so every reach turns the bus.
 
 ## Run it locally
 
@@ -17,16 +17,24 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173. Drag to orbit, scroll to zoom.
+Then open http://localhost:5173. Drag empty space to orbit, scroll to zoom.
+
+The translucent canister is the tool target: the arm steers its end effector onto it. Move it with the keys, or drag its handles. Line the tool up on the pin of the floating box (the approach line turns green inside the capture envelope) and grab.
 
 | Key | Button | What it does |
 | --- | --- | --- |
-| **1** | Sweep | The shoulder turns 90° and back. The bus turns ~25° the other way, then returns. Plays once on load. |
+| **W A S D Q E** | | Move the target forward, left, back, right, down, up, relative to the camera (10 cm/s). |
+| **I J K L U O** | | Turn the target about the tool's own axes (20°/s). |
+| **Shift** | | Fine control: a quarter of the speed. |
+| **G** | Grab | Capture the pin, or let go. |
+| **T** | Move/Turn | Switch the drag handles between moving and turning. |
+| **C** | Tool cam | Show or hide the end-effector camera. |
+| **1** | Sweep | The shoulder turns 90° and back. The bus turns ~25° the other way, then returns. |
 | **2** | Loop | Tuck, swing out, reach, swing back, return. The arm ends where it started, but the bus ends ~18° rotated. |
 | **Space** | Pause | Pause or resume. |
 | **R** | Reset | Back to the start. |
-| **G** | | Show or hide the dashed outline of where the bus started. |
-| **F** | | Show or hide the bus's axes. |
+| **B** | | Show or hide the dashed outline of where the bus started. |
+| **F** | | Show or hide the bus's and the tool's axes. |
 
 ## Test and build
 
@@ -49,6 +57,9 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
 - **The servicer.** A 150 kg ESPA-class bus (0.8 × 0.8 × 1.0 m), a 7-joint arm (16.5 kg, about 1.5 m from shoulder to tool tip) and three reaction wheels. Each arm joint has gearbox friction, viscous damping, the motor's rotor inertia reflected through the gearbox, and a torque-limited position servo. The wheels are real spinning rotors (0.0064 kg·m², ~3.8 N·m·s at 600 rad/s), so the momentum they store is part of the bookkeeping. They sit idle until attitude hold arrives in milestone 4.
 - **Why the bus moves.** Every force between parts of the servicer (servos, friction, wheel motors, contacts) acts equally and oppositely on two of its bodies, so it can't change the total momentum. When the arm swings one way, the bus must turn the other so the total stays put. The HUD splits the angular momentum into arm, bus and wheels; even idle wheels carry about 1% because they're carried around by the bus. The camera follows the system's centre of mass, which never accelerates, so you see the bus's own motion, with a dashed outline marking where it started.
 - **Non-holonomic.** A single joint moving out and back returns the bus to where it started. A closed loop through two or more joints doesn't: the Loop demo ends with the arm back in its start pose and the bus rotated ~18°, with no net momentum at any point. It's the falling-cat trick, and it's how a free-flying robot can reorient itself without thrusters.
+- **Steering the tool.** The player moves a target; inverse kinematics turns it into joint angles 250 times a second. Each update solves damped least squares for a small change in the commanded joint angles that moves the tool toward the target. It uses the bus's current pose, so as the bus recoils the command keeps correcting and the tool converges in inertial space. The arm's spare (seventh) degree of freedom drifts gently back toward its rest pose. Kinematics are evaluated for the command, not the measured arm, so servo lag can't cause overshoot. Joint speeds are capped at 20°/s, commands stay inside the joint limits, and a command can't run more than 0.15 rad ahead of a blocked joint.
+- **Grabbing.** The end effector is a latching canister and the payload carries a grapple pin, which is how real space arms (Canadarm2, for one) grab things; finger grasps on free-floating objects push them away. Pressing Grab inside the capture envelope (within 4 cm of the pin, axes within 12°, closing under 3 cm/s, turning under 3°/s) starts the draw-in. The arm steers the canister down over the pin, keeping the roll it was captured at, and the canister and pin don't collide with each other. Once the pin sits in the seat, a weld constraint switches on at exactly that pose.
+- **Why the weld closes last.** MuJoCo's weld pushes its two bodies at two slightly different points whenever it's stretched, which adds a tiny net torque. Easing the weld's target pose to pull the pin in stretched it for a second and leaked 1e-3 N·m·s. Letting the arm do the drawing in and closing the weld unstretched, with a stiff 5 ms weld so carrying doesn't flex it, keeps the whole capture–carry–release sequence within 1e-7 N·m·s.
 - **Zero-g, no orbit (yet).** Gravity is off. For a few-minute assembly task that's a reasonable approximation. Orbital relative-motion terms (Clohessy–Wiltshire) are a later milestone.
 - **Conservation check.** With no external forces, total linear momentum and total angular momentum about the system's centre of mass must stay constant. The HUD shows their drift since reset, and `npm test` asserts it in CI:
   - With the arm holding still, the bus tumbling and the wheels spinning, angular momentum holds to ~1.5e-14 over 10 s.
@@ -65,7 +76,8 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
 | [`scene.xml`](models/scene.xml) | Simulation options and starting states (`<keyframe>`); includes the rest |
 | [`defaults.xml`](models/defaults.xml) | Joint friction, damping and rotor inertia, servo gains and torque limits, wheel motor limits |
 | [`servicer.xml`](models/servicer.xml) | The bus, its reaction wheels and the arm mount |
-| [`arm.xml`](models/arm.xml) | The 7-joint arm |
+| [`arm.xml`](models/arm.xml) | The 7-joint arm and its latching end effector |
+| [`payload.xml`](models/payload.xml) | A free-floating payload with a grapple pin |
 | [`actuators.xml`](models/actuators.xml) | Arm servos and wheel motors |
 
 Every file is copied into MuJoCo's in-memory file system before compiling, so `<include file="..."/>` works between them. The app starts from the `ready` keyframe. Keyframes list every joint in order, so adding or removing a joint means updating them too.
@@ -74,9 +86,10 @@ Every file is copied into MuJoCo's in-memory file system before compiling, so `<
 
 ```
 models/        MJCF scene files (hand-editable)
-src/sim/       MuJoCo loading, fixed-step planner, momentum checks, scripted arm moves
-src/render/    Three.js view and the body mirror
-src/ui/        HUD
+src/sim/       MuJoCo loading, the session (one step of control + physics), latch, momentum checks, scripted moves
+src/control/   inverse kinematics
+src/render/    Three.js view, body mirror, target gizmo, tool camera
+src/ui/        HUD, buttons, keyboard jog
 tests/         Node tests against the same WASM build (fixtures/ holds test-only models)
 ```
 

@@ -10,16 +10,17 @@ export class BodyMirror {
   private readonly groups: THREE.Group[] = [];
   private readonly frames: THREE.Object3D[] = [];
 
-  /** `frames` names the bodies that get an axis triad (all bodies if omitted). */
-  constructor(mj: Mujoco, model: MjModel, options: { frames?: readonly string[]; frameLength?: number } = {}) {
+  /** `frames` maps body names to the length of their axis triad (m); omitted, every body gets 0.8 m. */
+  constructor(mj: Mujoco, model: MjModel, options: { frames?: Readonly<Record<string, number>> } = {}) {
     const bodyObj = mj.mjtObj.mjOBJ_BODY.value;
     const geomObj = mj.mjtObj.mjOBJ_GEOM.value;
 
     for (let b = 0; b < model.nbody; b++) {
       const group = new THREE.Group();
       group.name = mj.mj_id2name(model, bodyObj, b) || `body ${b}`;
-      if (b > 0 && (!options.frames || options.frames.includes(group.name))) {
-        const frame = frameTriad(options.frameLength ?? 0.8);
+      const length = options.frames ? options.frames[group.name] : 0.8;
+      if (b > 0 && length) {
+        const frame = frameTriad(length);
         group.add(frame);
         this.frames.push(frame);
       }
@@ -65,6 +66,13 @@ export class BodyMirror {
       group.position.set(xpos[3 * b], xpos[3 * b + 1], xpos[3 * b + 2]);
       group.quaternion.set(xquat[4 * b + 1], xquat[4 * b + 2], xquat[4 * b + 3], xquat[4 * b]);
     }
+  }
+
+  /** The group that mirrors the named body. */
+  group(name: string): THREE.Group {
+    const group = this.groups.find((g) => g.name === name);
+    if (!group) throw new Error(`No body named "${name}" in the scene`);
+    return group;
   }
 
   set showFrames(visible: boolean) {

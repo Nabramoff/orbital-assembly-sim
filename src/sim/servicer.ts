@@ -3,9 +3,9 @@ import type { MjData, MjModel, Mujoco } from './mujoco';
 export const ARM_JOINTS = ['j1', 'j2', 'j3', 'j4', 'j5', 'j6', 'j7'] as const;
 export const WHEELS = ['rw_x', 'rw_y', 'rw_z'] as const;
 
-type ObjType = 'mjOBJ_BODY' | 'mjOBJ_JOINT' | 'mjOBJ_ACTUATOR' | 'mjOBJ_GEOM';
+type ObjType = 'mjOBJ_BODY' | 'mjOBJ_JOINT' | 'mjOBJ_ACTUATOR' | 'mjOBJ_GEOM' | 'mjOBJ_SITE' | 'mjOBJ_EQUALITY';
 
-function requireId(mj: Mujoco, model: MjModel, type: ObjType, name: string): number {
+export function requireId(mj: Mujoco, model: MjModel, type: ObjType, name: string): number {
   const id = mj.mj_name2id(model, mj.mjtObj[type].value, name);
   if (id < 0) throw new Error(`The model has no ${type.slice(6).toLowerCase()} named "${name}"`);
   return id;
@@ -20,8 +20,15 @@ export class Servicer {
   /** Actuator ids: arm servos (ctrl = target angle, rad) and wheel motors (ctrl = torque, N·m). */
   readonly armActuators: readonly number[];
   readonly wheelActuators: readonly number[];
-  /** qpos addresses of the arm joints. */
+  /** qpos and dof addresses of the arm joints, and their ranges (rad). */
   readonly armQpos: readonly number[];
+  readonly armDofs: readonly number[];
+  readonly armRange: readonly (readonly [number, number])[];
+  /** The last link (it carries the end effector), the shoulder link, and the tool and seat sites. */
+  readonly endLink: number;
+  readonly shoulder: number;
+  readonly toolSite: number;
+  readonly seatSite: number;
   /** First dof of the bus free joint: vx vy vz (world), then wx wy wz (bus frame). */
   readonly busDof: number;
   /** Half sizes of the bus box (m). */
@@ -33,8 +40,17 @@ export class Servicer {
     this.wheelBodies = WHEELS.map((w) => requireId(mj, model, 'mjOBJ_BODY', w));
     this.armActuators = ARM_JOINTS.map((j) => requireId(mj, model, 'mjOBJ_ACTUATOR', j));
     this.wheelActuators = WHEELS.map((w) => requireId(mj, model, 'mjOBJ_ACTUATOR', w));
+    const armJoints = ARM_JOINTS.map((j) => requireId(mj, model, 'mjOBJ_JOINT', j));
     const qposAdr = model.jnt_qposadr;
-    this.armQpos = ARM_JOINTS.map((j) => qposAdr[requireId(mj, model, 'mjOBJ_JOINT', j)]);
+    const dofAdr = model.jnt_dofadr;
+    const range = model.jnt_range;
+    this.armQpos = armJoints.map((j) => qposAdr[j]);
+    this.armDofs = armJoints.map((j) => dofAdr[j]);
+    this.armRange = armJoints.map((j) => [range[2 * j], range[2 * j + 1]] as const);
+    this.endLink = requireId(mj, model, 'mjOBJ_BODY', 'link7');
+    this.shoulder = requireId(mj, model, 'mjOBJ_BODY', 'link2');
+    this.toolSite = requireId(mj, model, 'mjOBJ_SITE', 'tool');
+    this.seatSite = requireId(mj, model, 'mjOBJ_SITE', 'seat');
     this.busDof = model.jnt_dofadr[requireId(mj, model, 'mjOBJ_JOINT', 'bus')];
     const g = requireId(mj, model, 'mjOBJ_GEOM', 'bus');
     const size = model.geom_size;

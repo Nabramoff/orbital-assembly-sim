@@ -40,6 +40,17 @@ export function loadModel(mj: Mujoco, files: ModelFiles, entry: string): MjModel
   }
 }
 
+/**
+ * Recomputes positions, frames and velocities for the current qpos/qvel. After an RK4 step MuJoCo's
+ * derived quantities belong to an intermediate stage; this brings them up to date. It touches nothing
+ * that carries over between steps, so it doesn't change the trajectory.
+ */
+export function refreshKinematics(mj: Mujoco, model: MjModel, data: MjData): void {
+  mj.mj_kinematics(model, data);
+  mj.mj_comPos(model, data);
+  mj.mj_comVel(model, data);
+}
+
 /** Resets to keyframe `key` (by name) if the model has it, else to the model's default pose. */
 export function resetToKey(mj: Mujoco, model: MjModel, data: MjData, key?: string): void {
   const id = key ? mj.mj_name2id(model, mj.mjtObj.mjOBJ_KEY.value, key) : -1;

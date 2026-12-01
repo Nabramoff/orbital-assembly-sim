@@ -9,9 +9,19 @@ export interface View {
   /** Moves the orbit pivot (and the camera with it) to `target`, keeping the current view offset. */
   follow(target: THREE.Vector3): void;
   render(): void;
+  /** Renders `camera` into the screen rectangle covered by `frame` (an overlay element). */
+  renderInset(camera: THREE.PerspectiveCamera, frame: HTMLElement): void;
 }
 
 const BACKGROUND = 0x0b0a12;
+
+/** Render layer for overlays only the main camera draws (gizmos, ghosts, axes), not the tool camera. */
+export const MAIN_ONLY_LAYER = 1;
+
+/** Puts an object and its children on the main-camera-only layer. */
+export function mainCameraOnly(object: THREE.Object3D): void {
+  object.traverse((o) => o.layers.set(MAIN_ONLY_LAYER));
+}
 
 export function createView(container: HTMLElement, options: { cameraPosition?: [number, number, number] } = {}): View {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -27,6 +37,7 @@ export function createView(container: HTMLElement, options: { cameraPosition?: [
   const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.05, 5000);
   camera.up.set(0, 0, 1);
   camera.position.set(...(options.cameraPosition ?? [3.4, -2.8, 1.7]));
+  camera.layers.enable(MAIN_ONLY_LAYER);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -69,6 +80,21 @@ export function createView(container: HTMLElement, options: { cameraPosition?: [
       controls.update();
       stars.position.copy(camera.position); // stars sit at infinity: no parallax
       renderer.render(scene, camera);
+    },
+    renderInset(inset, frame) {
+      const canvas = renderer.domElement.getBoundingClientRect();
+      const r = frame.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      const x = r.left - canvas.left;
+      const y = canvas.bottom - r.bottom; // WebGL viewports start at the bottom
+      inset.aspect = r.width / r.height;
+      inset.updateProjectionMatrix();
+      renderer.setScissorTest(true);
+      renderer.setViewport(x, y, r.width, r.height);
+      renderer.setScissor(x, y, r.width, r.height);
+      renderer.render(scene, inset);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, canvas.width, canvas.height);
     },
   };
 }

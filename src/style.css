@@ -7,6 +7,7 @@
   --panel: rgba(11, 10, 18, 0.55);
   --error: #ff8f7a;
   --accent: #e8c27a;
+  --good: #7ee0a1;
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -91,6 +92,72 @@ body {
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 11px;
+  white-space: pre-line;
+}
+
+.hud-message {
+  max-width: 340px;
+  margin-top: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.hud-message:empty {
+  display: none;
+}
+
+.hud-message[data-tone='good'] {
+  color: var(--good);
+}
+
+.hud-message[data-tone='warn'] {
+  color: var(--accent);
+}
+
+/* The tool camera is rendered into this rectangle; the element itself is just the frame. */
+#toolcam {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: 320px;
+  height: 200px;
+  border: 1px solid var(--line);
+  pointer-events: none;
+}
+
+#toolcam[hidden] {
+  display: none;
+}
+
+#toolcam span {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+/* Crosshair on the tool axis. */
+#toolcam::before,
+#toolcam::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: rgba(217, 214, 227, 0.35);
+}
+
+#toolcam::before {
+  width: 24px;
+  height: 1px;
+  transform: translate(-50%, -50%);
+}
+
+#toolcam::after {
+  width: 1px;
+  height: 24px;
+  transform: translate(-50%, -50%);
 }
 
 #controls {
@@ -154,6 +221,13 @@ body {
   pointer-events: auto;
 }
 
+/* Touch screens: no keyboard, so no key hints; the buttons and the drag handles do the work. */
+@media (pointer: coarse) {
+  .hud-keys {
+    display: none;
+  }
+}
+
 @media (max-width: 520px) {
   #hud {
     top: 8px;
@@ -167,5 +241,12 @@ body {
     left: 8px;
     right: 8px;
     bottom: 8px;
+  }
+
+  #toolcam {
+    right: 8px;
+    bottom: 96px;
+    width: 160px;
+    height: 100px;
   }
 }

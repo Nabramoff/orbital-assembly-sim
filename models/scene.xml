@@ -7,7 +7,8 @@
   Files (edit any of them by hand; the dev server reloads on save):
     defaults.xml   joint friction, damping, rotor inertia, servo gains and torque limits
     servicer.xml   the bus, its reaction wheels and the arm mount
-    arm.xml        the 7-joint arm
+    arm.xml        the 7-joint arm and its latching end effector
+    payload.xml    a free-floating payload with a grapple fixture
     actuators.xml  arm servos and wheel motors
 
   Units are SI (m, kg, s, N·m). The world z axis points "up", away from Earth.
@@ -28,25 +29,42 @@
 
   <worldbody>
     <include file="servicer.xml"/>
+    <include file="payload.xml"/>
   </worldbody>
 
   <include file="actuators.xml"/>
 
+  <equality>
+    <!--
+      The end effector's grip: off until the arm has drawn a captured pin into the seat, then switched
+      on at the pose the two bodies are actually in (the app writes relpose). Stiff (5 ms time constant)
+      because a weld that flexes pushes its bodies at two slightly different points, which leaks a
+      little angular momentum: at MuJoCo's default 20 ms, carrying the payload leaked ~4e-6 N·m·s.
+    -->
+    <weld name="grasp" body1="link7" body2="payload" active="false" solref="0.005 1"/>
+  </equality>
+
   <keyframe>
     <!--
-      qpos order: bus free joint (x y z, qw qx qy qz), wheels rw_x rw_y rw_z, arm j1..j7.
-      qvel order: bus (vx vy vz in world, wx wy wz in the bus frame), wheels, arm.
+      qpos order: bus free joint (x y z, qw qx qy qz), wheels rw_x rw_y rw_z, arm j1..j7,
+                  payload free joint (x y z, qw qx qy qz).
+      qvel order: bus (vx vy vz in world, wx wy wz in the bus frame), wheels, arm, payload (same
+                  layout as the bus).
       ctrl order: arm servo targets j1..j7 (rad), then wheel torques rw_x rw_y rw_z (N·m).
       Adding or removing a joint shifts these vectors, so update them together.
     -->
-    <!-- Arm in its ready pose (shoulder 45°, elbow 90°, wrist 45°), everything at rest. -->
+    <!--
+      Arm in its ready pose (shoulder 45°, elbow 90°, wrist 45°), servicer at rest. The payload floats
+      in front, drifting a millimetre or two per second and turning slowly about its grapple pin.
+    -->
     <key name="ready"
-         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0"
+         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   1.05 0.2 0.05 1 0 0 0"
+         qvel="0 0 0 0 0 0   0 0 0   0 0 0 0 0 0 0   -0.001 0.0015 0 0 0 0.01"
          ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0"/>
     <!-- Same pose with the bus tumbling slowly and the wheels spinning: a harder conservation test. -->
     <key name="tumble"
-         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0"
-         qvel="0 0 0 0.01 -0.02 0.015   50 -80 30   0 0 0 0 0 0 0"
+         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   1.05 0.2 0.05 1 0 0 0"
+         qvel="0 0 0 0.01 -0.02 0.015   50 -80 30   0 0 0 0 0 0 0   -0.001 0.0015 0 0 0 0.01"
          ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0"/>
   </keyframe>
 </mujoco>
