@@ -16,9 +16,22 @@
   </head>
   <body>
     <div id="app"></div>
-    <div id="hud"></div>
-    <div id="controls" role="toolbar" aria-label="Simulation controls"></div>
+    <header id="masthead">
+      <div class="mast-line">
+        <span class="mast-title">ORBITAL ASSEMBLY</span>
+        <span id="clock" class="mast-clock">T+ 00:00.0</span>
+      </div>
+      <div id="subtitle" class="mast-sub"></div>
+    </header>
+    <aside id="hud-left" aria-label="Spacecraft status"></aside>
+    <aside id="hud-right" aria-label="Arm status"></aside>
+    <div id="dock">
+      <div id="toast" role="status" hidden></div>
+      <div id="controls" role="toolbar" aria-label="Simulation controls"></div>
+    </div>
     <div id="toolcam" aria-hidden="true"><span>TOOL CAM</span></div>
+    <div id="perf" aria-hidden="true"></div>
+    <div id="help" hidden></div>
     <div id="status">Loading physics…</div>
     <noscript><p style="color: #d9d6e3; font-family: monospace; padding: 24px">This simulator needs JavaScript and WebAssembly.</p></noscript>
     <script type="module" src="/src/main.ts"></script>

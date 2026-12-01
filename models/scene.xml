@@ -5,6 +5,7 @@
   and angular momentum can only change if something outside the system pushes on it.
 
   Files (edit any of them by hand; the dev server reloads on save):
+    materials.xml  surface finishes (gold and silver insulation foil, solar cells, paint...)
     defaults.xml   joint friction, damping, rotor inertia, servo gains and torque limits
     servicer.xml   the bus, its reaction wheels and the arm mount
     arm.xml        the 7-joint arm and its latching end effector
@@ -25,6 +26,7 @@
     <flag energy="enable"/>
   </option>
 
+  <include file="materials.xml"/>
   <include file="defaults.xml"/>
 
   <worldbody>

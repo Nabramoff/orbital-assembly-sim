@@ -1,19 +1,20 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Sky, type SkyOptions } from './sky';
 
 export interface View {
+  /** The spacecraft's scene (metres). The sky has its own scene and camera at planetary scale. */
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly controls: OrbitControls;
   readonly renderer: THREE.WebGLRenderer;
-  /** Moves the orbit pivot (and the camera with it) to `target`, keeping the current view offset. */
+  readonly sky: Sky;
+  /** Moves the orbit pivot (and the camera, sun and shadow box with it) to `target`. */
   follow(target: THREE.Vector3): void;
   render(): void;
   /** Renders `camera` into the screen rectangle covered by `frame` (an overlay element). */
   renderInset(camera: THREE.PerspectiveCamera, frame: HTMLElement): void;
 }
-
-const BACKGROUND = 0x0b0a12;
 
 /** Render layer for overlays only the main camera draws (gizmos, ghosts, axes), not the tool camera. */
 export const MAIN_ONLY_LAYER = 1;
@@ -23,18 +24,30 @@ export function mainCameraOnly(object: THREE.Object3D): void {
   object.traverse((o) => o.layers.set(MAIN_ONLY_LAYER));
 }
 
-export function createView(container: HTMLElement, options: { cameraPosition?: [number, number, number] } = {}): View {
+const BACKGROUND = 0x0b0a12;
+/** Half-width of the box the sun's shadow map covers around the focus (m). */
+const SHADOW_EXTENT = 2.6;
+
+export function createView(
+  container: HTMLElement,
+  options: { cameraPosition?: [number, number, number]; sky: SkyOptions },
+): View {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.setClearColor(BACKGROUND, 1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // hard sunlight: crisp shadow edges
+  renderer.autoClear = false; // two passes per frame: the sky, then the spacecraft over it
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
+  const sky = new Sky(options.sky);
 
   // MuJoCo is z-up, so the camera is too.
-  const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.05, 5000);
+  const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.05, 200);
   camera.up.set(0, 0, 1);
   camera.position.set(...(options.cameraPosition ?? [3.4, -2.8, 1.7]));
   camera.layers.enable(MAIN_ONLY_LAYER);
@@ -45,16 +58,30 @@ export function createView(container: HTMLElement, options: { cameraPosition?: [
   controls.minDistance = 1.2;
   controls.maxDistance = 40;
 
-  // Placeholder lighting until the visual pass: a hard sun, a faint blue "earthshine" from below,
-  // and a little ambient so the shadow side isn't pure black.
-  const sun = new THREE.DirectionalLight(0xfff3e0, 3.2);
-  sun.position.set(4, -3, 5);
-  const earthshine = new THREE.DirectionalLight(0x5b7bbf, 0.45);
-  earthshine.position.set(0, 0, -5);
-  scene.add(sun, earthshine, new THREE.AmbientLight(0x30304a, 0.6));
+  // Hard sun with a tight shadow box that travels with the focus; blue earthshine from below; and
+  // almost no ambient, so shadows stay deep.
+  const sun = new THREE.DirectionalLight(0xfff3e4, 3.4);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -SHADOW_EXTENT, right: SHADOW_EXTENT, top: SHADOW_EXTENT, bottom: -SHADOW_EXTENT, near: 0.5, far: 16 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  const earthshine = new THREE.DirectionalLight(0x7da2e6, 0.55);
+  scene.add(sun, sun.target, earthshine, earthshine.target, new THREE.AmbientLight(0x20263a, 0.25));
 
-  const stars = placeholderStars(2500, 1500);
-  scene.add(stars);
+  // Reflections for the metal and foil: the sky itself (Earth below, sun, stars), prefiltered.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  let environment: THREE.WebGLRenderTarget | null = null;
+  const buildEnvironment = () => {
+    const previous = environment;
+    sky.camera.updateMatrixWorld();
+    environment = pmrem.fromScene(sky.scene, 0.02, 1, 2e6);
+    scene.environment = environment.texture;
+    scene.environmentIntensity = 0.8;
+    previous?.dispose();
+  };
+  buildEnvironment();
+  sky.onEarthLoaded = buildEnvironment;
 
   const resize = () => {
     const w = container.clientWidth;
@@ -66,20 +93,37 @@ export function createView(container: HTMLElement, options: { cameraPosition?: [
   window.addEventListener('resize', resize);
 
   const delta = new THREE.Vector3();
+  const place = (focus: THREE.Vector3) => {
+    sun.target.position.copy(focus);
+    sun.position.copy(focus).addScaledVector(sky.sunDirection, 7);
+    earthshine.target.position.copy(focus);
+    earthshine.position.copy(focus).add(new THREE.Vector3(0, 0, -5));
+  };
+  place(controls.target);
+
+  const draw = (cam: THREE.PerspectiveCamera) => {
+    sky.sync(cam);
+    renderer.clear();
+    renderer.render(sky.scene, sky.camera);
+    renderer.clearDepth();
+    renderer.render(scene, cam);
+  };
+
   return {
     scene,
     camera,
     controls,
     renderer,
+    sky,
     follow(target) {
       delta.subVectors(target, controls.target);
       camera.position.add(delta);
       controls.target.add(delta);
+      place(controls.target);
     },
     render() {
       controls.update();
-      stars.position.copy(camera.position); // stars sit at infinity: no parallax
-      renderer.render(scene, camera);
+      draw(camera);
     },
     renderInset(inset, frame) {
       const canvas = renderer.domElement.getBoundingClientRect();
@@ -92,44 +136,9 @@ export function createView(container: HTMLElement, options: { cameraPosition?: [
       renderer.setScissorTest(true);
       renderer.setViewport(x, y, r.width, r.height);
       renderer.setScissor(x, y, r.width, r.height);
-      renderer.render(scene, inset);
+      draw(inset);
       renderer.setScissorTest(false);
       renderer.setViewport(0, 0, canvas.width, canvas.height);
     },
-  };
-}
-
-/** Random stars on a sphere, as a stand-in until the real catalogue lands in the visual pass. */
-function placeholderStars(count: number, radius: number): THREE.Points {
-  const rand = mulberry32(7);
-  const positions = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    const z = rand() * 2 - 1;
-    const phi = rand() * Math.PI * 2;
-    const r = Math.sqrt(1 - z * z);
-    positions.set([r * Math.cos(phi) * radius, r * Math.sin(phi) * radius, z * radius], i * 3);
-    const brightness = 0.08 + 0.85 * rand() ** 4; // mostly faint, a few bright
-    const warmth = rand();
-    colors.set([brightness * (0.9 + 0.1 * warmth), brightness * 0.95, brightness * (1 - 0.15 * warmth)], i * 3);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const material = new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, depthWrite: false });
-  const points = new THREE.Points(geometry, material);
-  points.frustumCulled = false;
-  points.renderOrder = -1;
-  return points;
-}
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }

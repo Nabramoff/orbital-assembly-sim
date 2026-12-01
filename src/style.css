@@ -1,14 +1,18 @@
 :root {
   color-scheme: dark;
   --bg: #0b0a12;
-  --fg: #d9d6e3;
-  --muted: #8a8698;
-  --line: rgba(217, 214, 227, 0.14);
-  --panel: rgba(11, 10, 18, 0.55);
-  --error: #ff8f7a;
-  --accent: #e8c27a;
+  --fg: #dcd9e4;
+  --muted: #8b879a;
+  --faint: #5f5b6e;
+  --line: rgba(220, 217, 228, 0.13);
+  --line-strong: rgba(220, 217, 228, 0.32);
+  --panel: rgba(11, 10, 18, 0.5);
   --good: #7ee0a1;
+  --warn: #e8c27a;
+  --alarm: #ff7a5c;
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+  --panel-width: 236px;
+  --edge: 16px;
 }
 
 html,
@@ -18,6 +22,8 @@ body {
   overflow: hidden;
   background: var(--bg);
   color: var(--fg);
+  font: 12px/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 #app {
@@ -32,150 +38,252 @@ body {
   touch-action: none;
 }
 
-#hud {
+/* ---- Masthead: title, mission clock, mode */
+
+#masthead {
   position: fixed;
-  top: 16px;
-  left: 16px;
-  min-width: 270px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  backdrop-filter: blur(6px);
-  font: 12px/1.55 var(--mono);
+  top: var(--edge);
+  left: var(--edge);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.mast-line {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.mast-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+}
+
+.mast-clock {
+  font-size: 17px;
+  font-weight: 300;
   letter-spacing: 0.02em;
-  font-variant-numeric: tabular-nums;
+}
+
+.mast-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+/* ---- Panels */
+
+#hud-left,
+#hud-right {
+  position: fixed;
+  display: grid;
+  gap: 8px;
   pointer-events: none;
   user-select: none;
 }
 
-#hud:empty {
+#hud-left {
+  top: calc(var(--edge) + 50px);
+  left: var(--edge);
+}
+
+#hud-right {
+  top: var(--edge);
+  right: var(--edge);
+}
+
+.panel {
+  width: var(--panel-width);
+  box-sizing: border-box;
+  padding: 8px 12px 9px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+
+.badge {
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+}
+
+.badge:empty {
   display: none;
 }
 
-.hud-head {
+.row {
   display: flex;
   justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
+  align-items: baseline;
+  gap: 12px;
+  min-height: 20px;
 }
 
-.hud-title {
-  font-weight: 600;
-  letter-spacing: 0.14em;
-}
-
-.hud-sub {
+.row .label {
   color: var(--muted);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
 }
 
-.hud-grid {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 1px 18px;
-  margin: 0;
+.row.big .value {
+  font-size: 19px;
+  font-weight: 300;
+  letter-spacing: 0.01em;
 }
 
-.hud-grid dt {
-  color: var(--muted);
+[data-tone='good'] {
+  color: var(--good);
 }
 
-.hud-grid dd {
-  margin: 0;
-  text-align: right;
+[data-tone='warn'] {
+  color: var(--warn);
 }
 
-.hud-bars {
+[data-tone='alarm'] {
+  color: var(--alarm);
+}
+
+[data-tone='muted'] {
+  color: var(--faint);
+}
+
+/* Centre-zero bars: wheel speed against its limit. */
+.bars {
   display: flex;
-  justify-content: flex-end;
   align-items: center;
   gap: 4px;
 }
 
-.hud-bars .bar-axis {
-  color: var(--muted);
+.bar-axis {
+  color: var(--faint);
   font-size: 9px;
 }
 
-.hud-bars .bar {
+.bar {
   position: relative;
-  width: 30px;
-  height: 7px;
-  margin-right: 4px;
-  border: 1px solid var(--line);
+  width: 26px;
+  height: 6px;
+  margin-right: 3px;
+  border: 1px solid var(--line-strong);
 }
 
-/* Centre tick: zero speed. */
-.hud-bars .bar::before {
+.bar::before {
   content: '';
   position: absolute;
   left: 50%;
   top: -2px;
   bottom: -2px;
   width: 1px;
-  background: rgba(217, 214, 227, 0.35);
+  background: var(--line-strong);
 }
 
-.hud-bars .bar i {
+.bar i {
   position: absolute;
   top: 0;
   bottom: 0;
   background: var(--fg);
-  opacity: 0.7;
+  opacity: 0.75;
 }
 
-.hud-bars .bar i.warn {
-  background: var(--accent);
+.bar i[data-tone='warn'] {
+  background: var(--warn);
   opacity: 1;
 }
 
-.hud-bars .bar i.full {
-  background: var(--error);
+.bar i[data-tone='alarm'] {
+  background: var(--alarm);
   opacity: 1;
 }
 
-.hud-bars .bar-text {
-  min-width: 34px;
+.bar-text {
+  min-width: 30px;
   text-align: right;
+  font-size: 10px;
 }
 
-.hud-keys {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
-  white-space: pre-line;
+/* ---- Toast, buttons, tool camera, perf line */
+
+/* Bottom-left dock: the latest message sits above the buttons, however many rows they wrap to. */
+#dock {
+  position: fixed;
+  left: var(--edge);
+  bottom: var(--edge);
+  right: calc(var(--edge) + 336px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 
-.hud-message {
-  max-width: 340px;
-  margin-top: 8px;
-  font-size: 11px;
-  line-height: 1.45;
+#toast {
+  max-width: min(560px, 100%);
+  box-sizing: border-box;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  font-size: 11.5px;
+  pointer-events: none;
 }
 
-.hud-message:empty {
+#toast[hidden] {
   display: none;
 }
 
-.hud-message[data-tone='good'] {
-  color: var(--good);
+#controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.hud-message[data-tone='warn'] {
-  color: var(--accent);
+#controls button {
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(6px);
+  color: var(--fg);
+  font: 10.5px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+#controls button:hover {
+  border-color: var(--line-strong);
+}
+
+#controls button:focus-visible {
+  outline: 1px solid var(--warn);
+  outline-offset: 2px;
+}
+
+#controls button.active {
+  border-color: var(--warn);
+  color: var(--warn);
 }
 
 /* The tool camera is rendered into this rectangle; the element itself is just the frame. */
 #toolcam {
   position: fixed;
-  right: 16px;
-  bottom: 16px;
+  right: var(--edge);
+  bottom: var(--edge);
   width: 320px;
   height: 200px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   pointer-events: none;
 }
 
@@ -187,67 +295,94 @@ body {
   position: absolute;
   top: 6px;
   left: 8px;
-  font: 10px/1 var(--mono);
-  letter-spacing: 0.16em;
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
   color: var(--muted);
 }
 
-/* Crosshair on the tool axis. */
 #toolcam::before,
 #toolcam::after {
   content: '';
   position: absolute;
   left: 50%;
   top: 50%;
-  background: rgba(217, 214, 227, 0.35);
+  background: rgba(220, 217, 228, 0.35);
 }
 
 #toolcam::before {
-  width: 24px;
+  width: 22px;
   height: 1px;
   transform: translate(-50%, -50%);
 }
 
 #toolcam::after {
   width: 1px;
-  height: 24px;
+  height: 22px;
   transform: translate(-50%, -50%);
 }
 
-#controls {
+#perf {
   position: fixed;
-  left: 16px;
-  bottom: 16px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  right: var(--edge);
+  bottom: calc(var(--edge) + 206px);
+  color: var(--faint);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
 }
 
-#controls button {
-  padding: 7px 12px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  backdrop-filter: blur(6px);
+/* ---- Help overlay */
+
+#help {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 4, 10, 0.55);
+}
+
+#help[hidden] {
+  display: none;
+}
+
+.help-card {
+  width: min(540px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 14px 18px 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(11, 10, 18, 0.88);
+}
+
+.help-section {
+  margin: 10px 0 4px;
+  color: var(--warn);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+
+.help-keys {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 2px 14px;
+  margin: 0;
+}
+
+.help-keys dt {
   color: var(--fg);
-  font: 11px/1 var(--mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  cursor: pointer;
 }
 
-#controls button:hover {
-  border-color: rgba(217, 214, 227, 0.4);
+.help-keys dd {
+  margin: 0;
+  color: var(--muted);
 }
 
-#controls button:focus-visible {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
+.help-foot {
+  margin-top: 12px;
+  color: var(--faint);
+  font-size: 10px;
 }
 
-#controls button.active {
-  border-color: var(--accent);
-  color: var(--accent);
-}
+/* ---- Loading / errors */
 
 #status {
   position: fixed;
@@ -255,7 +390,7 @@ body {
   display: grid;
   place-items: center;
   padding: 24px;
-  font: 12px/1.6 var(--mono);
+  font-size: 12px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
   text-align: center;
@@ -273,38 +408,69 @@ body {
 }
 
 #status.error {
-  color: var(--error);
+  color: var(--alarm);
   letter-spacing: 0.02em;
   text-transform: none;
   pointer-events: auto;
 }
 
-/* Touch screens: no keyboard, so no key hints; the buttons and the drag handles do the work. */
+/* ---- Small screens and touch */
+
 @media (pointer: coarse) {
-  .hud-keys {
+  #perf {
     display: none;
   }
 }
 
-@media (max-width: 520px) {
-  #hud {
-    top: 8px;
-    left: 8px;
-    right: 8px;
-    min-width: 0;
-    font-size: 11px;
+@media (max-width: 720px) {
+  :root {
+    --panel-width: 168px;
+    --edge: 8px;
   }
 
-  #controls {
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
+  .panel {
+    padding: 6px 8px 7px;
+  }
+
+  .row .label {
+    font-size: 9.5px;
+  }
+
+  .row.big .value {
+    font-size: 15px;
+  }
+
+  #hud-left .panel:nth-child(2) {
+    display: none; /* momentum detail: desktop only */
+  }
+
+  .bar {
+    width: 16px;
+  }
+
+  #dock {
+    right: var(--edge);
+  }
+
+  /* Phones: the clock without the title, the tool camera under the arm panel, tighter values. */
+  .mast-title,
+  .bar-text {
+    display: none;
+  }
+
+  .row .value {
+    font-size: 10.5px;
+    white-space: nowrap;
   }
 
   #toolcam {
-    right: 8px;
-    bottom: 96px;
-    width: 160px;
-    height: 100px;
+    top: calc(var(--edge) + 108px);
+    bottom: auto;
+    width: 168px;
+    height: 105px;
+  }
+
+  #perf {
+    display: none;
   }
 }

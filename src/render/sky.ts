@@ -1,0 +1,314 @@
+import * as THREE from 'three';
+
+/** Kilometres: the far pass works at planetary scale, with the camera at the origin. */
+const EARTH_RADIUS = 6371;
+
+export interface SkyOptions {
+  /** Orbit altitude (km). */
+  altitudeKm: number;
+  /** Orbit inclination and the orbit's starting point: sets which part of Earth is below. */
+  inclinationDeg: number;
+  startLatDeg: number;
+  startLonDeg: number;
+  /** Direction to the sun in the world frame (z up, away from Earth). */
+  sunDirection: THREE.Vector3;
+  /** URLs of the Earth day texture and the star catalogue. */
+  earthTexture: string;
+  starCatalog: string;
+}
+
+/**
+ * Everything far away, drawn in its own pass behind the spacecraft: the Earth (ray-traced per pixel
+ * so its limb stays a perfect curve, with a soft terminator, ocean glint and an atmosphere glow),
+ * the stars of the Yale Bright Star Catalogue, and the sun.
+ *
+ * World frame: z points up (away from Earth), x along the direction of travel, y along the orbit
+ * normal. The Earth turns beneath at the real orbital rate; the sun and the stars hold still for
+ * now (day/night and eclipse are for later).
+ */
+export class Sky {
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(40, 1, 1, 2e6);
+  readonly sunDirection: THREE.Vector3;
+  private readonly earth: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  private readonly orbitRate: number; // rad/s
+  private readonly startAnomaly: number;
+  private readonly node: number;
+  private readonly inclination: number;
+  /** Star brightness: the camera is exposed for sunlit hardware, so stars are faint. */
+  starGain = 1.1;
+  /** Called once the Earth texture has loaded (e.g. to rebuild reflections). */
+  onEarthLoaded: (() => void) | null = null;
+  private starMaterial: THREE.ShaderMaterial | null = null;
+
+  constructor(options: SkyOptions) {
+    this.sunDirection = options.sunDirection.clone().normalize();
+    const r = EARTH_RADIUS + options.altitudeKm;
+    this.orbitRate = Math.sqrt(398600.4418 / r ** 3);
+    // Starting point on the orbit for the requested latitude and longitude (ignoring Earth's spin).
+    this.inclination = THREE.MathUtils.degToRad(options.inclinationDeg);
+    const lat = THREE.MathUtils.degToRad(options.startLatDeg);
+    this.startAnomaly = Math.asin(Math.min(1, Math.sin(lat) / Math.sin(this.inclination)));
+    this.node =
+      THREE.MathUtils.degToRad(options.startLonDeg) -
+      Math.atan2(Math.cos(this.inclination) * Math.sin(this.startAnomaly), Math.cos(this.startAnomaly));
+
+    this.earth = new THREE.Mesh(fullScreenTriangle(), earthMaterial(r, this.sunDirection));
+    this.earth.frustumCulled = false;
+    this.earth.renderOrder = 2;
+    bindRays(this.earth);
+    this.scene.add(this.earth, sunGlare(this.sunDirection));
+    this.setTime(0);
+
+    new THREE.TextureLoader().load(options.earthTexture, (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      texture.wrapS = THREE.RepeatWrapping;
+      this.earth.material.uniforms.uDay.value = texture;
+      this.earth.material.uniforms.uHasTexture.value = 1;
+      this.onEarthLoaded?.();
+    });
+    fetch(options.starCatalog)
+      .then((r) => r.json())
+      .then((catalog: { stars: [number, number, number, number][] }) => {
+        const points = starPoints(catalog.stars, this.worldFromInertial(0));
+        this.starMaterial = points.material as THREE.ShaderMaterial;
+        this.starMaterial.uniforms.uGain.value = this.starGain;
+        this.scene.add(points);
+      })
+      .catch((error) => console.warn('Star catalogue failed to load', error));
+  }
+
+  /** Sim time (s): turns the Earth beneath the spacecraft at the orbital rate. */
+  setTime(seconds: number): void {
+    const toEarth = this.inertialFromWorld(seconds);
+    this.earth.material.uniforms.uToEarth.value.setFromMatrix4(toEarth);
+    if (this.starMaterial) this.starMaterial.uniforms.uGain.value = this.starGain;
+  }
+
+  /** Points the far camera the same way as `camera` (position ignored: at this scale it's zero). */
+  sync(camera: THREE.PerspectiveCamera): void {
+    camera.updateMatrixWorld();
+    camera.getWorldQuaternion(this.camera.quaternion);
+    this.camera.fov = camera.fov;
+    this.camera.aspect = camera.aspect;
+    this.camera.updateProjectionMatrix();
+    this.camera.updateMatrixWorld();
+  }
+
+  /**
+   * Rotation from world axes to Earth-centred axes at time t. Columns: the direction of travel, the
+   * orbit normal and the radial direction, for a circular orbit (Earth's own spin ignored).
+   */
+  private inertialFromWorld(t: number): THREE.Matrix4 {
+    const u = this.startAnomaly + this.orbitRate * t;
+    const plane = new THREE.Matrix4().makeRotationZ(this.node).multiply(new THREE.Matrix4().makeRotationX(this.inclination));
+    const radial = new THREE.Vector3(Math.cos(u), Math.sin(u), 0).applyMatrix4(plane);
+    const along = new THREE.Vector3(-Math.sin(u), Math.cos(u), 0).applyMatrix4(plane);
+    const normal = new THREE.Vector3().crossVectors(radial, along);
+    return new THREE.Matrix4().makeBasis(along, normal, radial);
+  }
+
+  private worldFromInertial(t: number): THREE.Matrix4 {
+    return this.inertialFromWorld(t).transpose();
+  }
+}
+
+function fullScreenTriangle(): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  return g;
+}
+
+/** Ray-traced Earth and atmosphere, drawn as a full-screen pass. Units: km. */
+function earthMaterial(orbitRadius: number, sun: THREE.Vector3): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uDay: { value: null },
+      uHasTexture: { value: 0 },
+      uCenter: { value: new THREE.Vector3(0, 0, -orbitRadius) },
+      uRadius: { value: EARTH_RADIUS },
+      uSun: { value: sun },
+      uToEarth: { value: new THREE.Matrix3() },
+      uInvProjection: { value: new THREE.Matrix4() },
+      uCameraRotation: { value: new THREE.Matrix4() },
+    },
+    vertexShader: /* glsl */ `
+      uniform mat4 uInvProjection;
+      uniform mat4 uCameraRotation;
+      varying vec3 vRay;
+      void main() {
+        vec4 view = uInvProjection * vec4(position.xy, 1.0, 1.0);
+        vRay = (uCameraRotation * vec4(view.xyz / view.w, 0.0)).xyz;
+        gl_Position = vec4(position.xy, 1.0, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uDay;
+      uniform float uHasTexture;
+      uniform vec3 uCenter;
+      uniform float uRadius;
+      uniform vec3 uSun;
+      uniform mat3 uToEarth;
+      varying vec3 vRay;
+
+      const float PI = 3.14159265;
+
+      // Equirectangular lookup with derivatives taken from whichever of two seams is farther away,
+      // so mip selection doesn't break along the date line.
+      vec3 dayColour(vec3 n) {
+        vec3 e = uToEarth * n;
+        float lon = atan(e.y, e.x) / (2.0 * PI);
+        float lat = asin(clamp(e.z, -1.0, 1.0)) / PI + 0.5;
+        vec2 uvA = vec2(fract(lon + 0.5), lat);
+        vec2 uvB = vec2(fract(lon + 1.0) - 0.5, lat);
+        vec2 dxA = dFdx(uvA), dyA = dFdy(uvA), dxB = dFdx(uvB), dyB = dFdy(uvB);
+        bool useB = dot(dxA, dxA) + dot(dyA, dyA) > dot(dxB, dxB) + dot(dyB, dyB);
+        return textureGrad(uDay, uvA, useB ? dxB : dxA, useB ? dyB : dyA).rgb;
+      }
+
+      void main() {
+        vec3 rd = normalize(vRay);
+        vec3 oc = -uCenter;
+        float b = dot(oc, rd);
+        float c = dot(oc, oc) - uRadius * uRadius;
+        float disc = b * b - c;
+        vec3 colour = vec3(0.0);
+        float alpha = 0.0;
+
+        // Closest approach of the ray to Earth's centre, for the limb glow.
+        vec3 closest = rd * max(-b, 0.0) - uCenter;
+        float altitude = length(closest) - uRadius;
+        float sunAtLimb = dot(normalize(closest), uSun);
+
+        if (disc > 0.0 && -b - sqrt(disc) > 0.0) {
+          vec3 n = normalize(rd * (-b - sqrt(disc)) - uCenter);
+          vec3 albedo = uHasTexture > 0.5 ? dayColour(n) : vec3(0.03, 0.07, 0.16);
+          float ndl = dot(n, uSun);
+          float day = smoothstep(-0.08, 0.12, ndl);
+          vec3 lit = albedo * max(ndl, 0.0) * 2.6;
+          // Sun glint on open water (dark, blue-dominant pixels).
+          float water = smoothstep(0.01, 0.05, albedo.b - max(albedo.r, albedo.g)) * (1.0 - smoothstep(0.06, 0.18, dot(albedo, vec3(0.333))));
+          float glint = pow(max(dot(n, normalize(uSun - rd)), 0.0), 180.0) * water * day;
+          // Haze thickens toward the limb; blue in daylight, warm at the terminator.
+          float mu = clamp(dot(n, -rd), 0.0, 1.0);
+          vec3 hazeTint = mix(vec3(1.0, 0.45, 0.2), vec3(0.3, 0.52, 1.0), smoothstep(-0.02, 0.3, ndl));
+          vec3 haze = hazeTint * pow(1.0 - mu, 2.5) * 0.55 * day;
+          colour = lit + glint * vec3(1.6, 1.45, 1.25) + haze + albedo * 0.004;
+          alpha = 1.0;
+        } else {
+          // Thin glowing shell above the limb, lit where the sun reaches it.
+          float glow = exp(-max(altitude, 0.0) / 16.0) * smoothstep(-0.3, 0.15, sunAtLimb);
+          vec3 tint = mix(vec3(1.0, 0.5, 0.22), vec3(0.32, 0.58, 1.0), smoothstep(-0.12, 0.25, sunAtLimb));
+          colour = tint * glow * 0.85;
+        }
+        gl_FragColor = vec4(colour, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+    // Premultiplied: the planet (alpha 1) covers the stars; the glow (alpha 0) adds to them.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+  });
+}
+
+/** Keeps the Earth pass's view rays in step with whichever camera draws it (main, tool, cube). */
+function bindRays(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>): void {
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    const u = mesh.material.uniforms;
+    u.uInvProjection.value.copy(camera.projectionMatrixInverse);
+    u.uCameraRotation.value.extractRotation(camera.matrixWorld);
+  };
+}
+
+/** Real stars: position from RA/Dec, size and brightness from magnitude, colour from temperature. */
+function starPoints(stars: [number, number, number, number][], worldFromInertial: THREE.Matrix4): THREE.Points {
+  const positions = new Float32Array(stars.length * 3);
+  const colors = new Float32Array(stars.length * 3);
+  const sizes = new Float32Array(stars.length);
+  const v = new THREE.Vector3();
+  const c = new THREE.Color();
+  stars.forEach(([ra, dec, mag, kelvin], i) => {
+    const a = THREE.MathUtils.degToRad(ra);
+    const d = THREE.MathUtils.degToRad(dec);
+    v.set(Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)).applyMatrix4(worldFromInertial).multiplyScalar(1e5);
+    positions.set([v.x, v.y, v.z], 3 * i);
+    const flux = Math.pow(10, -0.4 * (mag - 1)); // 1 at magnitude 1
+    blackbody(kelvin, c).multiplyScalar(Math.min(1.6, 0.25 + 0.75 * Math.sqrt(flux)));
+    colors.set([c.r, c.g, c.b], 3 * i);
+    sizes[i] = THREE.MathUtils.clamp(1.5 + 2.2 * Math.sqrt(flux), 1.5, 5);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uGain: { value: 1.1 }, uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) } },
+    vertexShader: /* glsl */ `
+      attribute float size;
+      attribute vec3 color;
+      varying vec3 vColor;
+      uniform float uPixelRatio;
+      void main() {
+        vColor = color;
+        gl_PointSize = size * uPixelRatio;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vColor;
+      uniform float uGain;
+      void main() {
+        float r = length(gl_PointCoord - 0.5) * 2.0;
+        float a = smoothstep(1.0, 0.0, r);
+        gl_FragColor = vec4(vColor * uGain * a * a, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    blending: THREE.AdditiveBlending,
+    depthTest: false,
+    depthWrite: false,
+    transparent: true,
+  });
+  const points = new THREE.Points(geometry, material);
+  points.frustumCulled = false;
+  points.renderOrder = 1;
+  return points;
+}
+
+/** The sun: a small hot core with a soft glare, far away along `direction`. */
+function sunGlare(direction: THREE.Vector3): THREE.Sprite {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d')!;
+  const gradient = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(0.06, 'rgba(255,250,240,1)');
+  gradient.addColorStop(0.12, 'rgba(255,236,205,0.45)');
+  gradient.addColorStop(0.4, 'rgba(255,214,170,0.08)');
+  gradient.addColorStop(1, 'rgba(255,200,150,0)');
+  g.fillStyle = gradient;
+  g.fillRect(0, 0, size, size);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, transparent: true }),
+  );
+  sprite.position.copy(direction).multiplyScalar(1e5);
+  sprite.scale.setScalar(2.6e4); // ~15° of glare around a ~1° core
+  sprite.renderOrder = 3;
+  return sprite;
+}
+
+/** Approximate colour of a blackbody at `kelvin` (after Tanner Helland), normalised. */
+function blackbody(kelvin: number, out: THREE.Color): THREE.Color {
+  const t = THREE.MathUtils.clamp(kelvin, 1000, 40000) / 100;
+  const r = t <= 66 ? 255 : 329.698727446 * Math.pow(t - 60, -0.1332047592);
+  const g = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+  const b = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  out.setRGB(THREE.MathUtils.clamp(r, 0, 255) / 255, THREE.MathUtils.clamp(g, 0, 255) / 255, THREE.MathUtils.clamp(b, 0, 255) / 255, THREE.SRGBColorSpace);
+  return out;
+}

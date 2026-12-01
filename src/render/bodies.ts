@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { MjData, MjModel, Mujoco } from '../sim/mujoco';
+import { metricUvs } from './materials';
 
 /**
  * Three.js mirror of MuJoCo's bodies. Each body gets a group holding meshes built from its geoms;
@@ -10,10 +11,18 @@ export class BodyMirror {
   private readonly groups: THREE.Group[] = [];
   private readonly frames: THREE.Object3D[] = [];
 
-  /** `frames` maps body names to the length of their axis triad (m); omitted, every body gets 0.8 m. */
-  constructor(mj: Mujoco, model: MjModel, options: { frames?: Readonly<Record<string, number>> } = {}) {
+  /**
+   * `frames` maps body names to the length of their axis triad (m); omitted, every body gets 0.8 m.
+   * `materials` maps MuJoCo material names to Three.js materials; geoms without one use their rgba.
+   */
+  constructor(
+    mj: Mujoco,
+    model: MjModel,
+    options: { frames?: Readonly<Record<string, number>>; materials?: Readonly<Record<string, THREE.Material>> } = {},
+  ) {
     const bodyObj = mj.mjtObj.mjOBJ_BODY.value;
     const geomObj = mj.mjtObj.mjOBJ_GEOM.value;
+    const matObj = mj.mjtObj.mjOBJ_MATERIAL.value;
 
     for (let b = 0; b < model.nbody; b++) {
       const group = new THREE.Group();
@@ -36,20 +45,28 @@ export class BodyMirror {
     const rgba = model.geom_rgba;
     const bodyId = model.geom_bodyid;
     const geomGroup = model.geom_group;
+    const matId = model.geom_matid;
 
     for (let g = 0; g < model.ngeom; g++) {
       if (geomGroup[g] >= 3) continue; // by MuJoCo convention, groups 3+ are hidden (collision-only)
       const geometry = geomGeometry(mj, type[g], size[3 * g], size[3 * g + 1], size[3 * g + 2]);
       if (!geometry) continue;
+      metricUvs(geometry);
+      const named = matId[g] >= 0 ? options.materials?.[mj.mj_id2name(model, matObj, matId[g])] : undefined;
       const alpha = rgba[4 * g + 3];
-      const material = new THREE.MeshStandardMaterial({
-        color: new THREE.Color().setRGB(rgba[4 * g], rgba[4 * g + 1], rgba[4 * g + 2], THREE.SRGBColorSpace),
-        roughness: 0.85,
-        metalness: 0.05,
-        transparent: alpha < 1,
-        opacity: alpha,
-      });
+      // Each mesh gets its own copy (textures stay shared), so effects like x-ray stay local.
+      const material = named
+        ? named.clone()
+        : new THREE.MeshStandardMaterial({
+            color: new THREE.Color().setRGB(rgba[4 * g], rgba[4 * g + 1], rgba[4 * g + 2], THREE.SRGBColorSpace),
+            roughness: 0.85,
+            metalness: 0.05,
+            transparent: alpha < 1,
+            opacity: alpha,
+          });
       const mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
       mesh.name = mj.mj_id2name(model, geomObj, g) || `geom ${g}`;
       mesh.position.set(pos[3 * g], pos[3 * g + 1], pos[3 * g + 2]);
       mesh.quaternion.set(quat[4 * g + 1], quat[4 * g + 2], quat[4 * g + 3], quat[4 * g]);

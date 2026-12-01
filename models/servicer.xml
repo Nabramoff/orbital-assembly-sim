@@ -7,6 +7,22 @@
     -->
     <inertial pos="0 0 0" mass="150" diaginertia="14.5 15.5 11.5"/>
     <geom name="bus" class="bus" type="box" size="0.4 0.4 0.5"/>
+    <!-- Body-mounted solar panels on both sides, a radiator on the back, a white top deck. -->
+    <geom class="visual" type="box" pos="0 0.404 -0.02" size="0.35 0.004 0.43" material="solar_cells"/>
+    <geom class="visual" type="box" pos="0 -0.404 -0.02" size="0.35 0.004 0.43" material="solar_cells"/>
+    <geom class="visual" type="box" pos="-0.404 0 -0.03" size="0.004 0.32 0.4" material="paint_white"/>
+    <geom class="visual" type="box" pos="0 0 0.503" size="0.37 0.37 0.003" material="paint_white"/>
+    <!-- Two star trackers on the back top edge, looking up and away from the arm. -->
+    <geom class="visual" type="cylinder" fromto="-0.28 0.24 0.5 -0.32 0.27 0.6" size="0.04" material="black"/>
+    <geom class="visual" type="cylinder" fromto="-0.28 -0.24 0.5 -0.32 -0.27 0.6" size="0.04" material="black"/>
+    <!-- Earth-facing antenna dish and its feed on the bottom deck. -->
+    <geom class="visual" type="cylinder" fromto="0.12 0 -0.5 0.12 0 -0.52" size="0.2" material="paint_white"/>
+    <geom class="visual" type="cylinder" fromto="0.12 0 -0.52 0.12 0 -0.66" size="0.012" material="anodized_dark"/>
+    <!-- Thruster nozzles at the bottom corners. -->
+    <geom class="visual" type="cylinder" fromto="0.34 0.34 -0.5 0.34 0.34 -0.54" size="0.025" material="black"/>
+    <geom class="visual" type="cylinder" fromto="0.34 -0.34 -0.5 0.34 -0.34 -0.54" size="0.025" material="black"/>
+    <geom class="visual" type="cylinder" fromto="-0.34 0.34 -0.5 -0.34 0.34 -0.54" size="0.025" material="black"/>
+    <geom class="visual" type="cylinder" fromto="-0.34 -0.34 -0.5 -0.34 -0.34 -0.54" size="0.025" material="black"/>
 
     <!--
       Three orthogonal reaction wheels. Rotor: 0.8 kg, 0.0064 kg·m² about its spin axis, so at

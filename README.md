@@ -6,7 +6,7 @@ MuJoCo does the physics, compiled to WebAssembly and running entirely in the bro
 
 **Live:** https://nabramoff.github.io/orbital-assembly-sim/
 
-**Status:** milestone 4 of 7. Fly the end effector of a free-floating servicer's 7-joint arm and capture a floating payload by its grapple pin, while three reaction wheels hold the bus steady. Turn attitude hold off and the bus swings freely every time the arm moves.
+**Status:** milestone 5 of 7. Fly the end effector of a free-floating servicer's 7-joint arm and capture a floating payload by its grapple pin, 400 km above the Gulf of Mexico, while three reaction wheels hold the bus steady. Turn attitude hold off and the bus swings freely every time the arm moves.
 
 ## Run it locally
 
@@ -19,7 +19,7 @@ npm run dev
 
 Then open http://localhost:5173. Drag empty space to orbit, scroll to zoom.
 
-The translucent canister is the tool target: the arm steers its end effector onto it. Move it with the keys, or drag its handles. Line the tool up on the pin of the floating box (the approach line turns green inside the capture envelope) and grab.
+The tool target is a translucent canister the arm steers its end effector onto. Move it with the keys, or press **T** for drag handles. Line the tool up on the pin of the floating box (the approach line turns green inside the capture envelope) and grab. Press **?** in the app for the full list.
 
 | Key | Button | What it does |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ The translucent canister is the tool target: the arm steers its end effector ont
 | **G** | Grab | Capture the pin, or let go. |
 | **H** | Hold | Turn reaction-wheel attitude hold on (the default) or off. |
 | **X** | X-ray | See through the bus to the wheels, which glow amber, then red, as they near their speed limit. |
-| **T** | Move/Turn | Switch the drag handles between moving and turning. |
+| **T** | Handles | Drag handles on the target: move, turn, hidden. |
 | **C** | Tool cam | Show or hide the end-effector camera. |
 | **1** | Sweep | The shoulder turns 90° and back. With hold off the bus turns ~25° the other way; with it on, under 2°. |
 | **2** | Loop | Tuck, swing out, reach, swing back, return. With hold off the arm ends where it started but the bus ends ~18° rotated; with it on, the bus comes back. |
@@ -37,6 +37,7 @@ The translucent canister is the tool target: the arm steers its end effector ont
 | **R** | Reset | Back to the start. |
 | **B** | | Show or hide the dashed outline of where the bus started. |
 | **F** | | Show or hide the bus's and the tool's axes. |
+| **?** | ? | Controls reference. |
 
 ## Test and build
 
@@ -80,6 +81,14 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
   - Two settings make this possible. RK4 instead of semi-implicit Euler, which drifts ~1e-3 in 60 s even for a lone tumbling box. And a solver tolerance of 1e-12 instead of MuJoCo's default 1e-8: at the default, the friction forces aren't solved exactly, and drift jumps to ~1e-5 over 10 s.
 - **Performance.** A physics step costs about 20 µs in the browser, so 1 kHz uses about 2% of one CPU core.
 
+## How it looks
+
+- **Two passes.** The Earth, the stars and the sun are drawn first, in their own scene at planetary scale (kilometres, camera at the origin). The spacecraft is drawn over them in metres. Neither pass has to cover both scales, so there are no depth-precision problems.
+- **The Earth is ray-traced per pixel** in a full-screen shader rather than drawn as a sphere mesh, so its limb stays a perfect curve however close you look. The shader adds the day texture with clouds, a soft day/night line, sun glint on open water, haze that thickens toward the horizon, and a thin glowing atmosphere above the limb (blue in daylight, warm at the terminator; a visual approximation, not a scattering model). The orbit is 400 km up at 51.6°, and the ground turns beneath at the real orbital rate. The sun and stars hold still for now; day/night and eclipse are for later.
+- **Real stars.** 8,404 naked-eye stars from the Yale Bright Star Catalogue, sized by magnitude and coloured by temperature. They're dimmer than you'd like on purpose: a camera exposed for sunlit hardware barely sees them.
+- **Hard sunlight.** One shadow-casting sun with a tight shadow box that follows the action, blue earthshine from below, almost no ambient light. Metal and foil reflect a prefiltered environment map rendered from the sky itself, so they pick up the Earth and the sun.
+- **Materials** are generated in code, so nothing extra is downloaded: crinkled gold and silver insulation foil (a normal map of randomly tilted facets), dark-blue solar cells with busbars under a clearcoat, white paint, anodized metal. Each MJCF geom names its finish (`material="mli_gold"`), so the models stay the single source of geometry.
+
 ## Editing models
 
 [`models/`](models/) holds plain MJCF (MuJoCo XML), meant to be edited by hand; the dev server reloads on save.
@@ -87,6 +96,7 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
 | File | What's in it |
 | --- | --- |
 | [`scene.xml`](models/scene.xml) | Simulation options and starting states (`<keyframe>`); includes the rest |
+| [`materials.xml`](models/materials.xml) | Surface finishes (foil, solar cells, paint...), mapped to rendered materials by name |
 | [`defaults.xml`](models/defaults.xml) | Joint friction, damping and rotor inertia, servo gains and torque limits, wheel motor limits |
 | [`servicer.xml`](models/servicer.xml) | The bus, its reaction wheels and the arm mount |
 | [`arm.xml`](models/arm.xml) | The 7-joint arm and its latching end effector |
@@ -101,8 +111,10 @@ Every file is copied into MuJoCo's in-memory file system before compiling, so `<
 models/        MJCF scene files (hand-editable)
 src/sim/       MuJoCo loading, the session (one step of control + physics), latch, momentum checks, scripted moves
 src/control/   inverse kinematics, motion profile, reaction-wheel attitude hold
-src/render/    Three.js view, body mirror, target gizmo, tool camera
-src/ui/        HUD, buttons, keyboard jog
+src/render/    Three.js view, sky (Earth, atmosphere, stars, sun), materials, body mirror, target gizmo, tool camera
+src/ui/        HUD panels, buttons, keyboard jog
+public/        Earth texture and star catalogue
+scripts/       build-stars.mjs: converts the star catalogue
 tests/         Node tests against the same WASM build (fixtures/ holds test-only models)
 ```
 
@@ -110,4 +122,6 @@ tests/         Node tests against the same WASM build (fixtures/ holds test-only
 
 - [MuJoCo](https://github.com/google-deepmind/mujoco) (Apache-2.0), through its official WebAssembly bindings.
 - [three.js](https://threejs.org) (MIT).
+- Earth: NASA Visible Earth's Blue Marble (*Land ocean ice cloud*, public domain), from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Land_ocean_ice_cloud_hires.jpg), recompressed.
+- Stars: the Yale Bright Star Catalogue, 5th revised edition (Hoffleit & Warren 1991), from [brettonw/YaleBrightStarCatalog](https://github.com/brettonw/YaleBrightStarCatalog) (MIT), converted with [`scripts/build-stars.mjs`](scripts/build-stars.mjs).
 - [mjorbit](https://github.com/johnzhang3/mjorbit) (Apache-2.0) is the modelling reference for the spacecraft, reaction wheels and orbital terms. The reaction-wheel limits (torque clamp, and no torque past the speed limit) follow its wheel model in `src/cpp/src/coupling_passive.cc`.

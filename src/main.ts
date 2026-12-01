@@ -9,25 +9,59 @@ import { Session } from './sim/session';
 import { CAPTURE_ENVELOPE, type Approach } from './sim/grapple';
 import { DEMOS } from './sim/demos';
 import { mat3ToQuat, qangle, readV3, vadd, vnorm, vscale, vsub, type V3 } from './math';
+import { DEFAULT_PROFILE } from './control/profile';
+import { DEFAULT_ATTITUDE } from './control/attitude';
 import { createView, mainCameraOnly } from './render/view';
+import { hardwareMaterials } from './render/materials';
 import { BodyMirror } from './render/bodies';
 import { boxGhost } from './render/ghost';
 import { TargetGhost } from './render/target';
 import { ToolCam } from './render/toolCam';
 import { ApproachLine } from './render/approachLine';
-import { Hud, fixed, missionTime, sci } from './ui/hud';
 import { Controls } from './ui/controls';
 import { KeyboardJog } from './ui/teleop';
-import { DEFAULT_PROFILE } from './control/profile';
-import { DEFAULT_ATTITUDE } from './control/attitude';
+import { Help, Panel, Toast, fixed, missionTime, sci } from './ui/panels';
 
 /** At 1 kHz this is 50 ms of simulated time per frame; below ~20 fps the sim runs in slow motion. */
 const MAX_STEPS_PER_FRAME = 50;
 /** Offset from the system's centre of mass to the point the camera orbits: the arm's workspace. */
 const VIEW_OFFSET: V3 = [0.45, 0.1, 0.1];
-/** Jog speeds: normal and with Shift held. */
+/** Jog speeds: normal and with Shift held (the motion profile caps the arm at the same speed). */
 const MOVE_SPEED = { normal: DEFAULT_PROFILE.speed, fine: DEFAULT_PROFILE.speed / 4 }; // m/s
 const TURN_SPEED = { normal: (20 * Math.PI) / 180, fine: (5 * Math.PI) / 180 }; // rad/s
+const DEG = 180 / Math.PI;
+
+const HELP = [
+  {
+    title: 'ARM',
+    keys: [
+      ['W A S D', 'move the target forward, left, back, right (relative to the view)'],
+      ['Q E', 'move it down, up'],
+      ['I K · J L · U O', 'turn it about the tool’s axes'],
+      ['Shift', 'fine control, a quarter of the speed'],
+      ['G', 'grab the pin, or let go'],
+      ['T', 'drag handles on the target: move, turn, hidden'],
+    ],
+  },
+  {
+    title: 'SPACECRAFT',
+    keys: [
+      ['H', 'attitude hold on or off'],
+      ['1  2', 'demo moves: sweep, loop'],
+      ['X', 'x-ray: see the reaction wheels'],
+      ['C', 'tool camera'],
+      ['B · F', 'start-attitude outline · axes'],
+    ],
+  },
+  {
+    title: 'SIM',
+    keys: [
+      ['Space', 'pause'],
+      ['R', 'reset'],
+      ['drag · scroll', 'orbit the camera · zoom'],
+    ],
+  },
+] as const;
 
 async function main(): Promise<void> {
   const status = document.getElementById('status')!;
@@ -39,10 +73,26 @@ async function main(): Promise<void> {
   const { servicer, grapple } = session;
   const fixtureSite = mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE.value, 'grapple');
 
-  const view = createView(document.getElementById('app')!, { cameraPosition: [3.6, -3.9, 2.4] });
-  const bodies = new BodyMirror(mj, model, { frames: { bus: 0.9, link7: 0.22 } });
+  // ---- Scene
+  const view = createView(document.getElementById('app')!, {
+    cameraPosition: [3.6, -3.9, 2.4],
+    sky: {
+      // A 400 km, ISS-like orbit, starting over the Gulf of Mexico. The sun sits 18° above the local
+      // horizon, off to the camera's left, so the hardware is side-lit with long shadows and the
+      // day/night line shows near the far horizon.
+      altitudeKm: 400,
+      inclinationDeg: 51.6,
+      startLatDeg: 25,
+      startLonDeg: -85,
+      sunDirection: new THREE.Vector3(-0.36, -0.88, 0.31),
+      earthTexture: 'textures/earth_8k.jpg',
+      starCatalog: 'stars.json',
+    },
+  });
+  const bodies = new BodyMirror(mj, model, { frames: { bus: 0.9, link7: 0.22 }, materials: hardwareMaterials() });
   view.scene.add(bodies.root);
   for (const name of ['bus', 'link7']) bodies.group(name).children.filter((c) => c.type === 'LineSegments').forEach(mainCameraOnly);
+  bodies.showFrames = false;
   const busGhost = boxGhost(servicer.busHalfSize);
   view.scene.add(busGhost);
   mainCameraOnly(busGhost);
@@ -52,30 +102,42 @@ async function main(): Promise<void> {
   const approachLine = new ApproachLine();
   view.scene.add(approachLine.line);
   const keys = new KeyboardJog(window);
+  const busMeshes = bodies.meshes('bus');
+  const wheelMeshes = ['rw_x', 'rw_y', 'rw_z'].map((name) => bodies.meshes(name));
+  const wheelBusy = new THREE.Color(0xe8c27a).multiplyScalar(0.8);
+  const wheelFull = new THREE.Color(0xff6a4d);
 
-  const hud = new Hud(
-    document.getElementById('hud')!,
-    'ORBITAL ASSEMBLY',
-    [
-      { key: 'clock', label: 'CLOCK' },
-      { key: 'rate', label: 'PHYSICS' },
-      { key: 'hold', label: 'ATTITUDE HOLD' },
-      { key: 'att', label: 'ATT ERROR' },
-      { key: 'spin', label: 'BUS RATE' },
-      { key: 'wheels', label: 'WHEEL SPEED', bars: ['X', 'Y', 'Z'] },
-      { key: 'tool', label: 'TOOL ERROR' },
-      { key: 'grapple', label: 'GRAPPLE' },
-      { key: 'Larm', label: 'L ARM  N·m·s' },
-      { key: 'Lbus', label: 'L BUS  N·m·s' },
-      { key: 'Lwheels', label: 'L WHEELS  N·m·s' },
-      { key: 'dL', label: 'ΔL TOTAL  N·m·s' },
-      { key: 'mode', label: 'ARM' },
-    ],
-    'WASD QE move · IJKL UO turn · SHIFT fine · G grab · H hold\ndrag the ghost · T move/turn · C tool cam · X x-ray · 1 2 demos · SPACE pause · R reset',
-  );
+  // ---- HUD
+  const mast = {
+    clock: document.getElementById('clock')!,
+    sub: document.getElementById('subtitle')!,
+  };
+  const left = document.getElementById('hud-left')!;
+  const attitudePanel = new Panel(left, 'ATTITUDE', [
+    { key: 'error', label: 'error', big: true },
+    { key: 'rate', label: 'rate' },
+    { key: 'wheels', label: 'wheels', bars: ['X', 'Y', 'Z'] },
+  ]);
+  const momentumPanel = new Panel(left, 'MOMENTUM  N·m·s', [
+    { key: 'arm', label: 'arm' },
+    { key: 'bus', label: 'bus' },
+    { key: 'wheels', label: 'wheels' },
+    { key: 'drift', label: 'total drift' },
+  ]);
+  const armPanel = new Panel(document.getElementById('hud-right')!, 'ARM', [
+    { key: 'grapple', label: 'grapple', big: true },
+    { key: 'approach', label: 'approach' },
+    { key: 'tool', label: 'tool error' },
+  ]);
+  const perf = document.getElementById('perf')!;
+  const toast = new Toast(document.getElementById('toast')!);
+  const help = new Help(document.getElementById('help')!, HELP as unknown as { title: string; keys: [string, string][] }[]);
 
+  // ---- Actions
   let reference: Momentum;
   let paused = false;
+  let xray = false;
+  let showFrames = false;
 
   const reset = () => {
     session.reset();
@@ -98,12 +160,11 @@ async function main(): Promise<void> {
 
   const grab = () => {
     const result = session.grab();
-    if (result === 'drawing') hud.say('Captured. Drawing the pin into the seat…', 'good');
-    else if (result === 'released') hud.say('Released.', 'info');
-    else if (result === 'busy') hud.say('Still drawing in.', 'info');
-    else hud.say(notReady(grapple.approach(data)), 'warn');
+    if (result === 'drawing') toast.say('Captured. Drawing the pin into the seat…', 'good');
+    else if (result === 'released') toast.say('Released.');
+    else if (result === 'busy') toast.say('Still drawing in.');
+    else toast.say(notReady(grapple.approach(data)), 'warn');
   };
-
   const togglePause = () => {
     paused = !paused;
     controls.setActive('pause', paused);
@@ -116,19 +177,13 @@ async function main(): Promise<void> {
   const toggleHold = () => {
     session.attitude.enabled = !session.attitude.enabled;
     controls.setActive('hold', session.attitude.enabled);
-    hud.say(
+    toast.say(
       session.attitude.enabled
-        ? 'Attitude hold on: the wheels take the arm\'s push-back and bring the bus home.'
+        ? "Attitude hold on: the wheels take the arm's push-back and bring the bus home."
         : 'Attitude hold off: nothing stops the bus turning when the arm moves.',
       session.attitude.enabled ? 'good' : 'warn',
     );
   };
-  let xray = false;
-  const busMeshes = bodies.meshes('bus');
-  const wheelMeshes = servicer.wheelBodies.map((_, i) => bodies.meshes(['rw_x', 'rw_y', 'rw_z'][i]));
-  const wheelIdle = new THREE.Color(0x000000);
-  const wheelBusy = new THREE.Color(0xe8c27a).multiplyScalar(0.8);
-  const wheelFull = new THREE.Color(0xff6a4d);
   const toggleXray = () => {
     xray = !xray;
     for (const mesh of busMeshes) {
@@ -140,31 +195,34 @@ async function main(): Promise<void> {
     controls.setActive('xray', xray);
   };
   const toggleGizmo = () => {
-    const mode = target.toggleMode();
-    hud.say(mode === 'rotate' ? 'Drag the rings to turn the target.' : 'Drag the arrows to move the target.', 'info', 2500);
+    const mode = target.cycleMode();
+    controls.setActive('gizmo', mode !== 'off');
+    toast.say(mode === 'translate' ? 'Drag the arrows to move the target.' : mode === 'rotate' ? 'Drag the rings to turn the target.' : 'Drag handles hidden.', 'normal', 2500);
   };
 
   const controls = new Controls(document.getElementById('controls')!, [
     { id: 'grab', label: 'Grab', title: 'Capture the pin, or let go (G)', onClick: grab },
-    { id: 'hold', label: 'Hold', title: 'Turn reaction-wheel attitude hold on or off (H)', onClick: toggleHold },
-    { id: 'cam', label: 'Tool cam', title: 'Show or hide the end-effector camera (C)', onClick: toggleToolCam },
+    { id: 'hold', label: 'Hold', title: 'Reaction-wheel attitude hold on or off (H)', onClick: toggleHold },
+    { id: 'cam', label: 'Tool cam', title: 'End-effector camera (C)', onClick: toggleToolCam },
     { id: 'xray', label: 'X-ray', title: 'See through the bus to the reaction wheels (X)', onClick: toggleXray },
-    { id: 'gizmo', label: 'Move/Turn', title: 'Switch the target handles between moving and turning (T)', onClick: toggleGizmo },
+    { id: 'gizmo', label: 'Handles', title: 'Drag handles on the target: move, turn, or hidden (T)', onClick: toggleGizmo },
     ...DEMOS.map((demo) => ({ id: demo.id, label: demo.label, title: demo.summary, onClick: () => session.play(demo.id) })),
     { id: 'pause', label: 'Pause', title: 'Pause or resume (Space)', onClick: togglePause },
     { id: 'reset', label: 'Reset', title: 'Back to the start (R)', onClick: reset },
+    { id: 'help', label: '?', title: 'Controls (?)', onClick: () => help.toggle() },
   ]);
   controls.setActive('cam', true);
   controls.setActive('hold', true);
 
   reset();
-  hud.say('Fly the tool to the pin on the floating box, line it up until the line turns green, then press G.', 'info', 12000);
+  toast.say('Fly the tool to the pin on the floating box until the line turns green, then press G.  ? for controls.', 'normal', 12000);
 
-  let showFrames = true;
   window.addEventListener('keydown', (event) => {
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
     const demo = DEMOS[Number(event.key) - 1];
-    if (demo) session.play(demo.id);
+    if (event.key === '?') help.toggle();
+    else if (event.key === 'Escape' && help.open) help.toggle(false);
+    else if (demo) session.play(demo.id);
     else if (event.code === 'KeyG') grab();
     else if (event.code === 'KeyH') toggleHold();
     else if (event.code === 'KeyX') toggleXray();
@@ -179,8 +237,9 @@ async function main(): Promise<void> {
   });
 
   // Debug handle for poking at the sim from the console.
-  Object.assign(window, { sim: { mj, model, data, session, measure: () => measureMomentum(mj, model, data) } });
+  Object.assign(window, { sim: { mj, model, data, session, view, measure: () => measureMomentum(mj, model, data) } });
 
+  // ---- Loop
   const focus = new THREE.Vector3();
   const basis = new THREE.Matrix4();
   let carry = 0;
@@ -205,6 +264,50 @@ async function main(): Promise<void> {
     if (target.dragged) session.target = target.dragged;
   };
 
+  const updateHud = (momentum: Momentum, approach: Approach | null, toolPos: V3) => {
+    const att = session.attitude;
+    const wheels = att.wheels;
+    mast.clock.textContent = missionTime(data.time);
+    mast.sub.textContent = paused ? 'PAUSED' : session.script ? `DEMO · ${session.script.demo.label.toUpperCase()}` : 'M5 · VISUAL PASS';
+
+    const error = vnorm(att.error(data)) * DEG;
+    attitudePanel.setBadge(att.enabled ? 'HOLD' : 'FREE', att.enabled ? 'good' : 'warn');
+    attitudePanel.set('error', `${fixed(error, 2)}°`, error > 10 ? 'alarm' : error > 3 ? 'warn' : 'normal');
+    attitudePanel.set('rate', `${fixed(servicer.busRate(data) * DEG, 2)} °/s`);
+    const limited = wheels.some((w) => w.speedLimited) ? 'SPEED LIMIT' : wheels.some((w) => w.torqueLimited) ? 'TORQUE LIMIT' : '';
+    attitudePanel.setBars(
+      'wheels',
+      wheels.map((w) => w.speed / DEFAULT_ATTITUDE.maxSpeed),
+      limited || `${Math.round(Math.max(...wheels.map((w) => w.fill)) * 100)}%`,
+    );
+
+    const lArm = subtreeAngularMomentum(model, data, servicer.armRoot);
+    let lWheels: Vec3 = [0, 0, 0];
+    for (const wheel of servicer.wheelBodies) lWheels = add(lWheels, subtreeAngularMomentum(model, data, wheel));
+    const lBus = sub(sub(momentum.angular, lArm), lWheels);
+    const drift = norm(sub(momentum.angular, reference.angular));
+    momentumPanel.set('arm', fixed(norm(lArm), 3));
+    momentumPanel.set('bus', fixed(norm(lBus), 3));
+    momentumPanel.set('wheels', fixed(norm(lWheels), 3));
+    momentumPanel.set('drift', sci(drift), drift < 1e-5 ? 'muted' : 'warn');
+    momentumPanel.setBadge('CONSERVED', drift < 1e-5 ? 'muted' : 'warn');
+
+    armPanel.setBadge(session.script ? `${Math.round(session.script.run.progress(data.time) * 100)}%` : grapple.state === 'drawing' ? 'AUTO' : 'TELEOP', 'muted');
+    if (grapple.state === 'latched') armPanel.set('grapple', 'LATCHED', 'good');
+    else if (grapple.state === 'drawing') armPanel.set('grapple', 'DRAWING IN', 'good');
+    else armPanel.set('grapple', approach!.ready ? 'READY' : 'OPEN', approach!.ready ? 'good' : 'normal');
+    armPanel.set('approach', approach ? `${fixed(approach.distance * 100, 1)} cm · ${fixed(approach.angleDeg, 0)}°` : '—', approach?.ready ? 'good' : 'normal');
+    const toolQuat = mat3ToQuat(data.site_xmat, 9 * servicer.toolSite);
+    armPanel.set(
+      'tool',
+      session.script ? '—' : `${fixed(vnorm(vsub(session.target.pos, toolPos)) * 1000, 0)} mm · ${fixed(qangle(session.target.quat, toolQuat) * DEG, 1)}°`,
+    );
+
+    perf.textContent = `${Math.round(1 / dt)} Hz · ${fixed(paused ? 0 : realtime, 2)}× real time · ${fixed(physicsMs, 1)} ms/frame`;
+    for (const demo of DEMOS) controls.setActive(demo.id, session.script?.demo.id === demo.id);
+    controls.setActive('grab', grapple.state !== 'open');
+  };
+
   const frame = (now: number) => {
     const elapsed = Math.min((now - last) / 1000, 0.25);
     last = now;
@@ -224,25 +327,23 @@ async function main(): Promise<void> {
     bodies.sync(data);
     target.show(session.target);
     const toolPos = readV3(data.site_xpos, 3 * servicer.toolSite);
-    const pinPos = readV3(data.site_xpos, 3 * fixtureSite);
     const approach = grapple.state === 'open' ? grapple.approach(data) : null;
     approachLine.update(
       toolPos,
-      pinPos,
+      readV3(data.site_xpos, 3 * fixtureSite),
       grapple.state === 'latched' ? null : grapple.state === 'drawing' || approach?.ready ? 'ready' : approach!.distance < 0.15 ? 'near' : 'far',
     );
 
     // Wheels glow as they spin up toward their speed limit (visible in x-ray).
     session.attitude.wheels.forEach((w, i) => {
-      for (const mesh of wheelMeshes[i]) {
-        mesh.material.emissive.copy(wheelIdle).lerp(w.fill < 0.7 ? wheelBusy : wheelFull, Math.min(1, w.fill / 0.7));
-      }
+      for (const mesh of wheelMeshes[i]) mesh.material.emissive.setRGB(0, 0, 0).lerp(w.fill < 0.7 ? wheelBusy : wheelFull, Math.min(1, w.fill / 0.7));
     });
 
     // Follow the system's centre of mass: with no external forces it never accelerates, so the
     // camera is an inertial observer and the bus's own motion stays visible.
     const com = data.subtree_com;
     view.follow(focus.set(com[0] + VIEW_OFFSET[0], com[1] + VIEW_OFFSET[1], com[2] + VIEW_OFFSET[2]));
+    view.sky.setTime(data.time);
     view.render();
     if (toolCam.enabled) {
       toolCam.update();
@@ -251,64 +352,8 @@ async function main(): Promise<void> {
 
     if (now - lastHud > 100) {
       lastHud = now;
-      const lArm = subtreeAngularMomentum(model, data, servicer.armRoot);
-      let lWheels: Vec3 = [0, 0, 0];
-      for (const wheel of servicer.wheelBodies) lWheels = add(lWheels, subtreeAngularMomentum(model, data, wheel));
-      const lBus = sub(sub(momentum.angular, lArm), lWheels);
-      const toolQuat = mat3ToQuat(data.site_xmat, 9 * servicer.toolSite);
-
-      const att = session.attitude;
-      const wheels = att.wheels;
-      hud.setSubtitle(paused ? 'PAUSED' : 'M4 · ATTITUDE HOLD');
-      hud.set('clock', missionTime(data.time));
-      hud.set('rate', `${Math.round(1 / dt)} Hz · ${fixed(paused ? 0 : realtime, 2)}× · ${fixed(physicsMs, 2)} ms`);
-      hud.set(
-        'hold',
-        !att.enabled
-          ? 'OFF'
-          : wheels.some((w) => w.speedLimited)
-            ? 'ON · WHEEL AT SPEED LIMIT'
-            : wheels.some((w) => w.torqueLimited)
-              ? 'ON · TORQUE-LIMITED'
-              : 'ON',
-      );
-      hud.set('att', `${fixed((vnorm(att.error(data)) * 180) / Math.PI, 2)}°`);
-      hud.set('spin', `${fixed((servicer.busRate(data) * 180) / Math.PI, 2)} °/s`);
-      hud.setBars(
-        'wheels',
-        wheels.map((w) => w.speed / DEFAULT_ATTITUDE.maxSpeed),
-        `${Math.round(Math.max(...wheels.map((w) => w.fill)) * 100)}%`,
-      );
-      hud.set(
-        'tool',
-        session.script
-          ? '—' // scripted moves drive the joints directly, not the tool target
-          : `${fixed(vnorm(vsub(session.target.pos, toolPos)) * 1000, 0)} mm · ${fixed((qangle(session.target.quat, toolQuat) * 180) / Math.PI, 1)}°`,
-      );
-      hud.set(
-        'grapple',
-        grapple.state === 'latched'
-          ? 'LATCHED'
-          : grapple.state === 'drawing'
-            ? 'DRAWING IN'
-            : `${fixed(approach!.distance * 100, 1)} cm · ${fixed(approach!.angleDeg, 0)}° · ${approach!.ready ? 'READY' : 'OPEN'}`,
-      );
-      hud.set('Larm', fixed(norm(lArm), 3));
-      hud.set('Lbus', fixed(norm(lBus), 3));
-      hud.set('Lwheels', fixed(norm(lWheels), 3));
-      hud.set('dL', sci(norm(sub(momentum.angular, reference.angular))));
-      hud.set(
-        'mode',
-        session.script
-          ? `${session.script.demo.label.toUpperCase()} ${Math.round(session.script.run.progress(data.time) * 100)}%`
-          : grapple.state === 'drawing'
-            ? 'AUTO'
-            : 'TELEOP',
-      );
-      for (const demo of DEMOS) controls.setActive(demo.id, session.script?.demo.id === demo.id);
-      controls.setActive('grab', grapple.state !== 'open');
+      updateHud(momentum, approach, toolPos);
     }
-
     requestAnimationFrame(frame);
   };
 

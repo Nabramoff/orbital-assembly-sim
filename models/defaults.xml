@@ -7,13 +7,18 @@
     <geom contype="1" conaffinity="7" condim="3" friction="0.6 0.005 0.0001"/>
 
     <default class="bus">
-      <geom rgba="0.55 0.53 0.5 1"/>
+      <geom material="mli_gold"/>
+    </default>
+
+    <!-- Details that are only seen: no collisions, and the bus's inertia is set explicitly. -->
+    <default class="visual">
+      <geom contype="0" conaffinity="0" group="1"/>
     </default>
 
     <!-- Reaction-wheel rotors spin inside the bus and never touch anything. A little bearing drag. -->
     <default class="wheel">
       <joint type="hinge" damping="2e-5"/>
-      <geom type="cylinder" contype="0" conaffinity="0" group="2" rgba="0.72 0.72 0.76 1"/>
+      <geom type="cylinder" contype="0" conaffinity="0" group="2" material="aluminum"/>
     </default>
 
     <!--
@@ -31,24 +36,24 @@
     </default>
 
     <default class="boom">
-      <geom type="capsule" rgba="0.86 0.86 0.84 1"/>
+      <geom type="capsule" material="paint_white"/>
     </default>
     <default class="housing">
-      <geom type="cylinder" rgba="0.2 0.2 0.22 1"/>
+      <geom type="cylinder" material="anodized_dark"/>
     </default>
     <default class="effector">
-      <geom type="cylinder" contype="2" conaffinity="1" rgba="0.78 0.6 0.3 1"/>
+      <geom type="cylinder" contype="2" conaffinity="1" material="gold_anodized"/>
     </default>
 
     <!-- Free-floating payloads and the grapple fixtures the end effector captures. -->
     <default class="payload">
-      <geom rgba="0.82 0.82 0.8 1"/>
+      <geom material="mli_silver"/>
     </default>
     <default class="fixture_base">
-      <geom type="cylinder" rgba="0.25 0.25 0.27 1"/>
+      <geom type="cylinder" material="anodized_dark"/>
     </default>
     <default class="grapple_pin">
-      <geom contype="4" conaffinity="1" rgba="0.7 0.72 0.76 1"/>
+      <geom contype="4" conaffinity="1" material="aluminum"/>
     </default>
 
     <!--

@@ -1,0 +1,16 @@
+<mujoco>
+  <!--
+    Surface finishes. The browser maps each name to a physically based material (see
+    src/render/materials.ts); the rgba here is just what MuJoCo's own viewer would show.
+  -->
+  <asset>
+    <material name="mli_gold" rgba="0.79 0.6 0.28 1"/>
+    <material name="mli_silver" rgba="0.76 0.78 0.82 1"/>
+    <material name="paint_white" rgba="0.87 0.86 0.84 1"/>
+    <material name="anodized_dark" rgba="0.16 0.17 0.19 1"/>
+    <material name="aluminum" rgba="0.72 0.73 0.76 1"/>
+    <material name="gold_anodized" rgba="0.71 0.54 0.25 1"/>
+    <material name="black" rgba="0.05 0.05 0.06 1"/>
+    <material name="solar_cells" rgba="0.08 0.14 0.32 1"/>
+  </asset>
+</mujoco>

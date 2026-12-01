@@ -43,6 +43,9 @@ export class TargetGhost {
     mainCameraOnly(this.object);
     mainCameraOnly(this.gizmo.getHelper());
     this.gizmo.getRaycaster().layers.enable(MAIN_ONLY_LAYER);
+    // Handles start hidden; the keys move the target, and T brings the handles up.
+    this.gizmo.enabled = false;
+    this.gizmo.getHelper().visible = false;
     this.gizmo.addEventListener('dragging-changed', (e) => {
       this.dragging = Boolean(e.value);
       orbit.enabled = !this.dragging;
@@ -63,16 +66,15 @@ export class TargetGhost {
     this.object.quaternion.set(target.quat[1], target.quat[2], target.quat[3], target.quat[0]);
   }
 
-  toggleMode(): 'translate' | 'rotate' {
-    const mode = this.gizmo.mode === 'translate' ? 'rotate' : 'translate';
-    this.gizmo.setMode(mode);
-    this.gizmo.setSpace(mode === 'rotate' ? 'local' : 'world');
-    return mode;
-  }
-
-  set visible(v: boolean) {
-    this.object.visible = v;
-    this.gizmo.enabled = v;
-    this.gizmo.getHelper().visible = v;
+  /** Cycles the drag handles: hidden → move → turn → hidden. */
+  cycleMode(): 'off' | 'translate' | 'rotate' {
+    const helper = this.gizmo.getHelper();
+    const next = !this.gizmo.enabled ? 'translate' : this.gizmo.mode === 'translate' ? 'rotate' : 'off';
+    this.gizmo.enabled = helper.visible = next !== 'off';
+    if (next !== 'off') {
+      this.gizmo.setMode(next);
+      this.gizmo.setSpace(next === 'rotate' ? 'local' : 'world');
+    }
+    return next;
   }
 }
