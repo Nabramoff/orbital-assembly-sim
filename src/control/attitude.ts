@@ -47,7 +47,8 @@ export interface WheelState {
  *
  * Each wheel's motor torque acts on its rotor and, equal and opposite, on the bus, so to push the bus
  * with torque τ the wheels spin the other way. Limits follow mjorbit's wheel model: torque clamped
- * to ±maxTorque, and no torque that would spin a wheel past maxSpeed.
+ * to ±maxTorque, and no torque that would spin a wheel past maxSpeed. (Adapted from mjorbit,
+ * Copyright 2026 The mjorbit contributors, Apache License 2.0; see THIRD_PARTY_NOTICES.md.)
  */
 export class AttitudeHold {
   enabled = true;

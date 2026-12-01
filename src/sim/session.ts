@@ -7,6 +7,7 @@ import { DEMOS } from './demos';
 import { WingAssembly, type Pose } from './wing';
 import { Mission } from './mission';
 import type { WingConfig } from './level';
+import { LEO_400, OrbitalCoupling, type OrbitSpec } from './orbit';
 import { ArmIk } from '../control/ik';
 import { AttitudeHold } from '../control/attitude';
 import { MotionProfile } from '../control/profile';
@@ -43,7 +44,8 @@ export type GrabResult = 'drawing' | 'released' | 'not-ready' | 'busy';
  * target moves with the player's jog; a motion profile eases a reference toward the target; the IK
  * steers the arm onto the reference. The grapple and, in a level with a wing, the wing's assembly
  * sequence take over the target when they're drawing something in. Scripted arm moves bypass the IK.
- * The app and the tests both drive it, one physics step at a time.
+ * With the orbital terms on, every body also feels the differential gravity and gravity-gradient
+ * torque of a 400 km orbit (see orbit.ts). The app and the tests both drive it, one physics step at a time.
  */
 export class Session {
   readonly servicer: Servicer;
@@ -52,6 +54,8 @@ export class Session {
   readonly attitude: AttitudeHold;
   readonly wing: WingAssembly | null;
   readonly mission: Mission;
+  /** Orbital mechanics: off is plain zero-g. */
+  readonly orbit: OrbitalCoupling;
   /** What the arm actually tracks: the target, approached with limited speed and acceleration. */
   readonly profile = new MotionProfile();
   /** Where the player wants the tool, in the world frame. */
@@ -70,7 +74,7 @@ export class Session {
     readonly mj: Mujoco,
     readonly model: MjModel,
     readonly data: MjData,
-    options: { startKey?: string; wing?: WingConfig } = {},
+    options: { startKey?: string; wing?: WingConfig; orbit?: OrbitSpec } = {},
   ) {
     this.startKey = options.startKey ?? 'ready';
     this.servicer = new Servicer(mj, model);
@@ -80,13 +84,18 @@ export class Session {
     this.attitude = new AttitudeHold(model, this.servicer);
     this.wing = options.wing ? new WingAssembly(mj, model, this.grapple, options.wing) : null;
     this.mission = new Mission(mj, model);
+    this.orbit = new OrbitalCoupling(mj, model, options.orbit ?? LEO_400);
     this.armTargets = new Array(this.servicer.armActuators.length).fill(0);
     this.reset();
   }
 
-  /** Back to the starting keyframe: latches open, target on the tool, hold the starting attitude. */
+  /**
+   * Back to the starting keyframe: latches open, target on the tool, hold the starting attitude. In
+   * orbit, the chief starts over at the system's centre of mass, with Earth straight down (−z).
+   */
   reset(): void {
     resetToKey(this.mj, this.model, this.data, this.startKey);
+    this.orbit.reset(this.data);
     this.grapple.release(this.data);
     this.grapple.disabled.clear();
     this.wing?.reset();
@@ -146,7 +155,15 @@ export class Session {
     return 'drawing';
   }
 
-  /** Advances one physics step: control first, then MuJoCo. */
+  /** Turns the orbital terms on or off, from the next step. (The app restarts the run when it does.) */
+  setOrbit(on: boolean): void {
+    this.orbit.setEnabled(this.data, on);
+  }
+
+  /**
+   * Advances one physics step: control first (and, every fourth step, the orbital forces), then
+   * MuJoCo, then the chief's orbit.
+   */
   step(): void {
     const { data, mj, model } = this;
     if (this.autoplay && data.time >= this.autoplay.at) this.play(this.autoplay.demo);
@@ -157,9 +174,13 @@ export class Session {
       this.servicer.setArmTargets(data.ctrl, this.armTargets);
       if (!running) this.endScript();
     }
-    if (this.tick % IK_EVERY === 0) this.controlTick(IK_EVERY * model.opt.timestep);
+    if (this.tick % IK_EVERY === 0) {
+      this.controlTick(IK_EVERY * model.opt.timestep);
+      this.orbit.update(data);
+    }
     this.tick++;
     mj.mj_step(model, data);
+    this.orbit.afterStep(model.opt.timestep);
   }
 
   private runScript(spec: { id: string; label: string; waypoints: Waypoint[]; locked: boolean }): void {

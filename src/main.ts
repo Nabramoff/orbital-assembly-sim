@@ -8,6 +8,7 @@ import { planSteps } from './sim/loop';
 import { Session } from './sim/session';
 import { CAPTURE_ENVELOPE, type Approach } from './sim/grapple';
 import { LEVEL1_WING } from './sim/level';
+import { LEO_400 } from './sim/orbit';
 import type { WingPhase } from './sim/wing';
 import type { MissionState } from './sim/mission';
 import { DEMOS } from './sim/demos';
@@ -87,6 +88,7 @@ const HELP: { title: string; keys: [string, string][] }[] = [
     title: 'SPACECRAFT',
     keys: [
       ['H', 'attitude hold on or off'],
+      ['Z', 'zero-g, or a 400 km orbit (restarts)'],
       ...(TRAINING ? ([['1  2', 'demo moves: sweep, loop']] as [string, string][]) : []),
       ['X', 'x-ray: see the reaction wheels'],
       ['C', 'tool camera'],
@@ -124,11 +126,8 @@ async function main(): Promise<void> {
   const view = createView(document.getElementById('app')!, {
     cameraPosition: [...SCENE.camera],
     sky: {
-      // A 400 km, ISS-like orbit, starting over the Gulf of Mexico.
-      altitudeKm: 400,
-      inclinationDeg: 51.6,
-      startLatDeg: 25,
-      startLonDeg: -85,
+      // A 400 km, ISS-like orbit, starting over the Gulf of Mexico: the same orbit the physics uses.
+      orbit: LEO_400,
       sunDirection: SCENE.sun,
       earthTexture: 'textures/earth_8k.jpg',
       starCatalog: 'stars.json',
@@ -179,6 +178,7 @@ async function main(): Promise<void> {
     { key: 'arm', label: 'arm' },
     { key: 'bus', label: 'bus' },
     { key: 'wheels', label: 'wheels' },
+    { key: 'orbit', label: 'from orbit' },
     { key: 'drift', label: 'total drift' },
   ]);
   const missionPanel = wing
@@ -286,6 +286,18 @@ async function main(): Promise<void> {
     controls.setActive('gizmo', mode !== 'off');
     toast.say(mode === 'translate' ? 'Drag the arrows to move the target.' : mode === 'rotate' ? 'Drag the rings to turn the target.' : 'Drag handles hidden.', 'normal', 2500);
   };
+  const toggleOrbit = () => {
+    session.setOrbit(!session.orbit.enabled);
+    reset();
+    controls.setActive('orbit', session.orbit.enabled);
+    toast.say(
+      session.orbit.enabled
+        ? 'Orbit, 400 km up. Earth’s pull differs slightly across the spacecraft: loose parts drift apart, long ones twist toward Earth, and Earth goes round once an orbit. Z for zero-g.'
+        : 'Zero-g: no orbit. Nothing moves that you don’t push. Z for orbit.',
+      'normal',
+      9000,
+    );
+  };
   const toggleMode = () => {
     if (!wing) return;
     mission.mode = mission.mode === 'mission' ? 'sandbox' : 'mission';
@@ -305,6 +317,7 @@ async function main(): Promise<void> {
     { id: 'hold', label: 'Hold', title: 'Reaction-wheel attitude hold on or off (H)', onClick: toggleHold },
     { id: 'cam', label: 'Tool cam', title: 'End-effector camera (C)', onClick: toggleToolCam },
     { id: 'xray', label: 'X-ray', title: 'See through the bus to the reaction wheels (X)', onClick: toggleXray },
+    { id: 'orbit', label: 'Orbit', title: 'Zero-g, or a 400 km orbit: differential gravity and gravity-gradient torque. Restarts (Z)', onClick: toggleOrbit },
     { id: 'gizmo', label: 'Handles', title: 'Drag handles on the target: move, turn, or hidden (T)', onClick: toggleGizmo },
     ...(TRAINING ? DEMOS.map((demo) => ({ id: demo.id, label: demo.label, title: demo.summary, onClick: () => session.play(demo.id) })) : []),
     ...(wing ? [{ id: 'sandbox', label: 'Sandbox', title: 'Sandbox: no fail conditions, unscored. Restarts the level (M)', onClick: toggleMode }] : []),
@@ -341,6 +354,7 @@ async function main(): Promise<void> {
         ['actuator energy', `${Math.round(st.energy).toLocaleString('en-US')} J`],
         ['fullest wheel', `${Math.round(st.peakWheel * 100)}%`],
         ['hardest contact', st.hardestContact > 0.5 ? `${Math.round(st.hardestContact)} N` : 'none'],
+        ['physics', session.orbit.enabled ? '400 km orbit' : 'zero-g'],
       ],
       score: !scored ? { label: 'SANDBOX', value: 'unscored' } : complete ? { label: 'SCORE', value: mission.score().toLocaleString('en-US') } : { label: 'SCORE', value: '—' },
       foot: 'R to fly again · M for mission or sandbox · click outside to look around',
@@ -360,6 +374,7 @@ async function main(): Promise<void> {
     else if (event.code === 'KeyC') toggleToolCam();
     else if (event.code === 'KeyT') toggleGizmo();
     else if (event.code === 'KeyM' && wing) toggleMode();
+    else if (event.code === 'KeyZ') toggleOrbit();
     else if (event.code === 'Space') togglePause();
     else if (event.code === 'KeyR') reset();
     else if (event.code === 'KeyB') busGhost.visible = !busGhost.visible;
@@ -442,13 +457,14 @@ async function main(): Promise<void> {
     const att = session.attitude;
     const wheels = att.wheels;
     mast.clock.textContent = missionTime(data.time);
+    const physics = session.orbit.enabled ? ' · ORBIT' : '';
     mast.sub.textContent = paused
       ? 'PAUSED'
       : TRAINING
         ? session.script
-          ? `DEMO · ${session.script.label.toUpperCase()}`
-          : 'TRAINING · FLOATING BOX'
-        : `LEVEL 1 · ${mission.mode === 'mission' ? 'MISSION' : 'SANDBOX'}`;
+          ? `DEMO · ${session.script.label.toUpperCase()}${physics}`
+          : `TRAINING · FLOATING BOX${physics}`
+        : `LEVEL 1 · ${mission.mode === 'mission' ? 'MISSION' : 'SANDBOX'}${physics}`;
 
     const error = vnorm(att.error(data)) * DEG;
     attitudePanel.setBadge(att.enabled ? 'HOLD' : 'FREE', att.enabled ? 'good' : 'warn');
@@ -465,12 +481,18 @@ async function main(): Promise<void> {
     let lWheels: Vec3 = [0, 0, 0];
     for (const wheel of servicer.wheelBodies) lWheels = add(lWheels, subtreeAngularMomentum(model, data, wheel));
     const lBus = sub(sub(momentum.angular, lArm), lWheels);
-    const drift = norm(sub(momentum.angular, reference.angular));
+    // Zero-g: total angular momentum is conserved. In orbit it changes, but only by what the orbital
+    // terms add, so the check becomes a balance: the change, less theirs, should still be nothing.
+    const inOrbit = session.orbit.enabled;
+    const fromOrbit: Vec3 = inOrbit ? session.orbit.impulse().angular : [0, 0, 0];
+    const drift = norm(sub(sub(momentum.angular, reference.angular), fromOrbit));
     momentumPanel.set('arm', fixed(norm(lArm), 3));
     momentumPanel.set('bus', fixed(norm(lBus), 3));
     momentumPanel.set('wheels', fixed(norm(lWheels), 3));
+    momentumPanel.set('orbit', inOrbit ? fixed(norm(fromOrbit), 4) : '—', inOrbit ? 'normal' : 'muted');
+    momentumPanel.setLabel('drift', inOrbit ? 'unaccounted' : 'total drift');
     momentumPanel.set('drift', sci(drift), drift < 1e-5 ? 'muted' : 'warn');
-    momentumPanel.setBadge('CONSERVED', drift < 1e-5 ? 'muted' : 'warn');
+    momentumPanel.setBadge(inOrbit ? 'BALANCED' : 'CONSERVED', drift < 1e-5 ? 'muted' : 'warn');
 
     if (missionPanel && wing) {
       const st = mission.stats;
@@ -577,12 +599,13 @@ async function main(): Promise<void> {
       for (const mesh of wheelMeshes[i]) mesh.material.emissive.setRGB(0, 0, 0).lerp(w.fill < 0.7 ? wheelBusy : wheelFull, Math.min(1, w.fill / 0.7));
     });
 
-    // Follow the system's centre of mass: with no external forces it never accelerates, so the
-    // camera is an inertial observer and the bus's own motion stays visible.
+    // Follow the system's centre of mass: with no external forces it never accelerates (in orbit,
+    // it rides the chief's orbit), so the camera is an inertial observer and the bus's own motion
+    // stays visible.
     const com = data.subtree_com;
     const o = SCENE.viewOffset;
+    view.sky.setTime(data.time, session.orbit.enabled ? session.orbit.R : null);
     view.follow(focus.set(com[0] + o[0], com[1] + o[1], com[2] + o[2]));
-    view.sky.setTime(data.time);
     view.render();
     updateGuides();
     if (toolCam.enabled) {

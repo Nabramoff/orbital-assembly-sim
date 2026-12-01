@@ -20,6 +20,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 export class Panel {
   readonly element: HTMLElement;
   private readonly values = new Map<string, HTMLElement>();
+  private readonly labels = new Map<string, HTMLElement>();
   private readonly barRows = new Map<string, { fills: HTMLElement[]; text: HTMLElement }>();
   private readonly badge: HTMLElement;
 
@@ -32,8 +33,10 @@ export class Panel {
     for (const row of rows) {
       const line = el('div', row.big ? 'row big' : 'row');
       const value = el('span', 'value');
-      line.append(el('span', 'label', row.label), value);
+      const label = el('span', 'label', row.label);
+      line.append(label, value);
       this.values.set(row.key, value);
+      this.labels.set(row.key, label);
       if (row.bars) {
         value.classList.add('bars');
         const fills = row.bars.map((axis) => {
@@ -50,6 +53,11 @@ export class Panel {
       this.element.append(line);
     }
     parent.append(this.element);
+  }
+
+  setLabel(key: string, text: string): void {
+    const node = this.labels.get(key);
+    if (node && node.textContent !== text) node.textContent = text;
   }
 
   set(key: string, text: string, tone: Tone = 'normal'): void {

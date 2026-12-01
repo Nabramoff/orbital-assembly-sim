@@ -1,0 +1,35 @@
+# Third-party notices
+
+This project uses, or includes code adapted from, the following. Their licences apply to those parts.
+
+## mjorbit
+
+> mjorbit
+> Copyright 2026 The mjorbit contributors
+>
+> Original project code and documentation are licensed under the Apache License, Version 2.0.
+
+https://github.com/johnzhang3/mjorbit · Apache License 2.0, [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt)
+
+Adapted from it, by translation to TypeScript:
+
+| Here | From mjorbit | Changes |
+| --- | --- | --- |
+| [`src/sim/orbit.ts`](src/sim/orbit.ts) | `src/cpp/src/gravity.cc` (point-mass, J2 and Encke differential gravity), `propagator.cc` (RK4 chief), `lvlh.cc` (LVLH frame), `coupling_passive.cc` (per-body differential gravity and gravity-gradient torque); the Clohessy–Wiltshire reference from `examples/free_drift.py` | J2 written about an arbitrary spin axis, since the scene's axes aren't Earth's; forces applied through MuJoCo's `xfrc_applied` and updated at the 250 Hz control rate; the chief placed at the system's centre of mass; momentum bookkeeping added so the conservation check can become a balance |
+| [`src/control/attitude.ts`](src/control/attitude.ts) | the reaction-wheel limits in `src/cpp/src/coupling_passive.cc` (torque clamp; no torque past the speed limit) | used inside a different attitude controller |
+
+## MuJoCo
+
+https://github.com/google-deepmind/mujoco, through its official WebAssembly bindings, [`@mujoco/mujoco`](https://www.npmjs.com/package/@mujoco/mujoco). Apache License 2.0. The built site ships its WebAssembly binary.
+
+## three.js
+
+https://threejs.org. MIT License.
+
+## Earth imagery
+
+NASA Visible Earth's Blue Marble (*Land ocean ice cloud*), public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Land_ocean_ice_cloud_hires.jpg), recompressed: [`public/textures/earth_8k.jpg`](public/textures/earth_8k.jpg).
+
+## Star catalogue
+
+The Yale Bright Star Catalogue, 5th revised edition (Hoffleit & Warren 1991), from [brettonw/YaleBrightStarCatalog](https://github.com/brettonw/YaleBrightStarCatalog) (MIT License), converted by [`scripts/build-stars.mjs`](scripts/build-stars.mjs): [`public/stars.json`](public/stars.json).

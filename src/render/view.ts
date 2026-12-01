@@ -69,11 +69,14 @@ export function createView(
   const earthshine = new THREE.DirectionalLight(0x7da2e6, 0.55);
   scene.add(sun, sun.target, earthshine, earthshine.target, new THREE.AmbientLight(0x20263a, 0.25));
 
-  // Reflections for the metal and foil: the sky itself (Earth below, sun, stars), prefiltered.
+  // Reflections for the metal and foil: the sky itself (Earth below, sun, stars), prefiltered. In
+  // orbit the Earth goes round, so they're rebuilt every few degrees it moves.
   const pmrem = new THREE.PMREMGenerator(renderer);
   let environment: THREE.WebGLRenderTarget | null = null;
+  const builtFor = new THREE.Vector3(0, 0, -1);
   const buildEnvironment = () => {
     const previous = environment;
+    builtFor.copy(sky.earthDirection);
     sky.camera.updateMatrixWorld();
     environment = pmrem.fromScene(sky.scene, 0.02, 1, 2e6);
     scene.environment = environment.texture;
@@ -97,7 +100,7 @@ export function createView(
     sun.target.position.copy(focus);
     sun.position.copy(focus).addScaledVector(sky.sunDirection, 7);
     earthshine.target.position.copy(focus);
-    earthshine.position.copy(focus).add(new THREE.Vector3(0, 0, -5));
+    earthshine.position.copy(focus).addScaledVector(sky.earthDirection, 5);
   };
   place(controls.target);
 
@@ -123,6 +126,7 @@ export function createView(
     },
     render() {
       controls.update();
+      if (sky.earthDirection.angleTo(builtFor) > THREE.MathUtils.degToRad(3)) buildEnvironment();
       draw(camera);
     },
     renderInset(inset, frame) {

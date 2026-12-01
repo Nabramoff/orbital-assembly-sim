@@ -228,7 +228,12 @@ describe('level 1: solar wing assembly', () => {
     expect(data.ncon).toBe(0);
   });
 
-  it('can be assembled and deployed end to end, conserving momentum, without a hard collision', () => {
+  /**
+   * Flies the level start to finish and checks the outcome. In orbit, momentum isn't conserved but
+   * balanced: whatever the spacecraft gains or loses has to be the orbital terms' doing.
+   */
+  function flyLevel(orbit: boolean): void {
+    s.setOrbit(orbit);
     s.reset();
     worstAttitude = 0;
     const L0 = measureMomentum(mj, model, data).angular;
@@ -253,18 +258,26 @@ describe('level 1: solar wing assembly', () => {
     runUntil(() => s.mission.state !== 'running', 1);
 
     const st = s.mission.stats;
-    const drift = norm(sub(measureMomentum(mj, model, data).angular, L0));
+    const drift = norm(sub(sub(measureMomentum(mj, model, data).angular, L0), s.orbit.impulse().angular));
     console.log(
-      `latched at ${latchedAt.map((t) => t.toFixed(0)).join(', ')} s; done at ${st.time.toFixed(0)} s; ` +
+      `${orbit ? 'in orbit' : 'zero-g'}: latched at ${latchedAt.map((t) => t.toFixed(0)).join(', ')} s; done at ${st.time.toFixed(0)} s; ` +
         `attitude rms ${st.rmsAttitudeDeg.toFixed(2)}° peak ${st.peakAttitudeDeg.toFixed(2)}° (seen ${worstAttitude.toFixed(2)}°); ` +
         `energy ${st.energy.toFixed(0)} J; peak wheel ${(st.peakWheel * 100).toFixed(0)}%; hardest contact ${st.hardestContact.toFixed(1)} N (${st.hardestContactWhat}); score ${s.mission.score()}; ` +
-        `angular momentum drift ${drift.toExponential(1)} N·m·s${s.mission.failure ? `; ${s.mission.failure}` : ''}`,
+        `angular momentum ${orbit ? `changed ${norm(s.orbit.impulse().angular).toExponential(1)} by the orbit, unaccounted` : 'drift'} ${drift.toExponential(1)} N·m·s` +
+        `${s.mission.failure ? `; ${s.mission.failure}` : ''}`,
     );
     expect(s.mission.state).toBe('complete');
     expect(s.mission.failure).toBe(null);
     expect(st.peakAttitudeDeg).toBeLessThan(10);
     expect(drift).toBeLessThan(1e-5);
-  }, 300_000); // nine simulated minutes: about half a minute here, longer on a CI runner
+  }
+
+  // Nine simulated minutes each: about half a minute here, longer on a CI runner.
+  it('can be assembled and deployed end to end, conserving momentum, without a hard collision', () => flyLevel(false), 300_000);
+  it('can be assembled in orbit too, with every change in momentum accounted for', () => {
+    flyLevel(true);
+    s.setOrbit(false);
+  }, 300_000);
 });
 
 describe('level 1: mission rules', () => {

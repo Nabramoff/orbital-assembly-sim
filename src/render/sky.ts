@@ -1,15 +1,12 @@
 import * as THREE from 'three';
+import { EARTH_MEAN_RADIUS, circularOrbitFrame, orbitRadius, type OrbitSpec } from '../sim/orbit';
 
 /** Kilometres: the far pass works at planetary scale, with the camera at the origin. */
-const EARTH_RADIUS = 6371;
+const EARTH_RADIUS = EARTH_MEAN_RADIUS;
 
 export interface SkyOptions {
-  /** Orbit altitude (km). */
-  altitudeKm: number;
-  /** Orbit inclination and the orbit's starting point: sets which part of Earth is below. */
-  inclinationDeg: number;
-  startLatDeg: number;
-  startLonDeg: number;
+  /** The orbit: altitude, inclination and starting point (which part of Earth is below). */
+  orbit: OrbitSpec;
   /** Direction to the sun in the world frame (z up, away from Earth). */
   sunDirection: THREE.Vector3;
   /** URLs of the Earth day texture and the star catalogue. */
@@ -23,18 +20,20 @@ export interface SkyOptions {
  * the stars of the Yale Bright Star Catalogue, and the sun.
  *
  * World frame: z points up (away from Earth), x along the direction of travel, y along the orbit
- * normal. The Earth turns beneath at the real orbital rate; the sun and the stars hold still for
- * now (day/night and eclipse are for later).
+ * normal, as they are at the start. The sun and the stars hold still (day/night and eclipse are for
+ * later). In zero-g the Earth stays below and turns beneath at the real orbital rate. In orbit the
+ * world frame doesn't rotate (as in the physics), so the Earth goes round instead: it sits wherever
+ * the chief's orbit puts it, once round per orbit.
  */
 export class Sky {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(40, 1, 1, 2e6);
   readonly sunDirection: THREE.Vector3;
+  /** Unit vector from the spacecraft toward Earth's centre, in world axes. */
+  readonly earthDirection = new THREE.Vector3(0, 0, -1);
   private readonly earth: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private readonly orbitRate: number; // rad/s
-  private readonly startAnomaly: number;
-  private readonly node: number;
-  private readonly inclination: number;
+  private readonly orbit: OrbitSpec;
+  private readonly radius: number; // km
   /** Star brightness: the camera is exposed for sunlit hardware, so stars are faint. */
   starGain = 1.1;
   /** Called once the Earth texture has loaded (e.g. to rebuild reflections). */
@@ -43,17 +42,10 @@ export class Sky {
 
   constructor(options: SkyOptions) {
     this.sunDirection = options.sunDirection.clone().normalize();
-    const r = EARTH_RADIUS + options.altitudeKm;
-    this.orbitRate = Math.sqrt(398600.4418 / r ** 3);
-    // Starting point on the orbit for the requested latitude and longitude (ignoring Earth's spin).
-    this.inclination = THREE.MathUtils.degToRad(options.inclinationDeg);
-    const lat = THREE.MathUtils.degToRad(options.startLatDeg);
-    this.startAnomaly = Math.asin(Math.min(1, Math.sin(lat) / Math.sin(this.inclination)));
-    this.node =
-      THREE.MathUtils.degToRad(options.startLonDeg) -
-      Math.atan2(Math.cos(this.inclination) * Math.sin(this.startAnomaly), Math.cos(this.startAnomaly));
+    this.orbit = options.orbit;
+    this.radius = orbitRadius(options.orbit);
 
-    this.earth = new THREE.Mesh(fullScreenTriangle(), earthMaterial(r, this.sunDirection));
+    this.earth = new THREE.Mesh(fullScreenTriangle(), earthMaterial(this.radius, this.sunDirection));
     this.earth.frustumCulled = false;
     this.earth.renderOrder = 2;
     bindRays(this.earth);
@@ -79,10 +71,22 @@ export class Sky {
       .catch((error) => console.warn('Star catalogue failed to load', error));
   }
 
-  /** Sim time (s): turns the Earth beneath the spacecraft at the orbital rate. */
-  setTime(seconds: number): void {
-    const toEarth = this.inertialFromWorld(seconds);
-    this.earth.material.uniforms.uToEarth.value.setFromMatrix4(toEarth);
+  /**
+   * Sim time (s). In zero-g, turns the Earth beneath the spacecraft at the orbital rate. In orbit,
+   * pass the chief's position from Earth's centre (km, world axes): the Earth sits opposite it, and
+   * keeps the orientation it started with, since the world frame doesn't rotate.
+   */
+  setTime(seconds: number, chief: readonly number[] | null = null): void {
+    const uniforms = this.earth.material.uniforms;
+    const center: THREE.Vector3 = uniforms.uCenter.value;
+    if (chief) {
+      center.set(-chief[0], -chief[1], -chief[2]);
+      uniforms.uToEarth.value.setFromMatrix4(this.inertialFromWorld(0));
+    } else {
+      center.set(0, 0, -this.radius);
+      uniforms.uToEarth.value.setFromMatrix4(this.inertialFromWorld(seconds));
+    }
+    this.earthDirection.copy(center).normalize();
     if (this.starMaterial) this.starMaterial.uniforms.uGain.value = this.starGain;
   }
 
@@ -101,12 +105,8 @@ export class Sky {
    * orbit normal and the radial direction, for a circular orbit (Earth's own spin ignored).
    */
   private inertialFromWorld(t: number): THREE.Matrix4 {
-    const u = this.startAnomaly + this.orbitRate * t;
-    const plane = new THREE.Matrix4().makeRotationZ(this.node).multiply(new THREE.Matrix4().makeRotationX(this.inclination));
-    const radial = new THREE.Vector3(Math.cos(u), Math.sin(u), 0).applyMatrix4(plane);
-    const along = new THREE.Vector3(-Math.sin(u), Math.cos(u), 0).applyMatrix4(plane);
-    const normal = new THREE.Vector3().crossVectors(radial, along);
-    return new THREE.Matrix4().makeBasis(along, normal, radial);
+    const { along, normal, radial } = circularOrbitFrame(this.orbit, t);
+    return new THREE.Matrix4().makeBasis(new THREE.Vector3(...along), new THREE.Vector3(...normal), new THREE.Vector3(...radial));
   }
 
   private worldFromInertial(t: number): THREE.Matrix4 {
