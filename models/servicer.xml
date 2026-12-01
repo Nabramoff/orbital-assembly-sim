@@ -1,0 +1,38 @@
+<mujoco>
+  <body name="bus" pos="0 0 0">
+    <freejoint name="bus"/>
+    <!--
+      ESPA-class bus, 0.8 x 0.8 x 1.0 m, 150 kg. Mass sits toward the middle (tanks, avionics), so
+      the inertia is about 70% of a uniform box's.
+    -->
+    <inertial pos="0 0 0" mass="150" diaginertia="14.5 15.5 11.5"/>
+    <geom name="bus" class="bus" type="box" size="0.4 0.4 0.5"/>
+
+    <!--
+      Three orthogonal reaction wheels. Rotor: 0.8 kg, 0.0064 kg·m² about its spin axis, so at
+      600 rad/s (~5700 rpm) each stores ~3.8 N·m·s. The motor torque acts on the rotor and,
+      equal and opposite, on the bus.
+    -->
+    <body name="rw_x" pos="0.2 -0.15 0.1">
+      <joint name="rw_x" class="wheel" axis="1 0 0"/>
+      <inertial pos="0 0 0" mass="0.8" diaginertia="0.0064 0.0035 0.0035"/>
+      <geom class="wheel" fromto="-0.025 0 0 0.025 0 0" size="0.125"/>
+    </body>
+    <body name="rw_y" pos="-0.15 0.2 0.1">
+      <joint name="rw_y" class="wheel" axis="0 1 0"/>
+      <inertial pos="0 0 0" mass="0.8" diaginertia="0.0035 0.0064 0.0035"/>
+      <geom class="wheel" fromto="0 -0.025 0 0 0.025 0" size="0.125"/>
+    </body>
+    <body name="rw_z" pos="0 0 -0.25">
+      <joint name="rw_z" class="wheel" axis="0 0 1"/>
+      <inertial pos="0 0 0" mass="0.8" diaginertia="0.0035 0.0035 0.0064"/>
+      <geom class="wheel" fromto="0 0 -0.025 0 0 0.025" size="0.125"/>
+    </body>
+
+    <!-- Arm mount on the top (+z) face, slightly forward of centre. -->
+    <body name="arm_base" pos="0.1 0 0.5">
+      <geom name="arm_mount" class="housing" fromto="0 0 0 0 0 0.1" size="0.085" mass="2"/>
+      <include file="arm.xml"/>
+    </body>
+  </body>
+</mujoco>

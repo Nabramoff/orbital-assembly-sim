@@ -1,0 +1,62 @@
+<mujoco>
+  <default>
+    <!-- Everything on the servicer collides unless its class says otherwise. -->
+    <geom contype="1" conaffinity="1" condim="3" friction="0.6 0.005 0.0001"/>
+
+    <default class="bus">
+      <geom rgba="0.55 0.53 0.5 1"/>
+    </default>
+
+    <!-- Reaction-wheel rotors spin inside the bus and never touch anything. A little bearing drag. -->
+    <default class="wheel">
+      <joint type="hinge" damping="2e-5"/>
+      <geom type="cylinder" contype="0" conaffinity="0" group="2" rgba="0.72 0.72 0.76 1"/>
+    </default>
+
+    <!--
+      Arm joints, by size: gearbox friction (frictionloss, N·m), viscous damping (N·m·s/rad), and
+      the motor rotor's inertia reflected through the gearbox (armature, kg·m²).
+    -->
+    <default class="joint_large">
+      <joint type="hinge" frictionloss="1.0" damping="2.0" armature="0.5"/>
+    </default>
+    <default class="joint_medium">
+      <joint type="hinge" frictionloss="0.6" damping="1.0" armature="0.3"/>
+    </default>
+    <default class="joint_small">
+      <joint type="hinge" frictionloss="0.2" damping="0.2" armature="0.1"/>
+    </default>
+
+    <default class="boom">
+      <geom type="capsule" rgba="0.86 0.86 0.84 1"/>
+    </default>
+    <default class="housing">
+      <geom type="cylinder" rgba="0.2 0.2 0.22 1"/>
+    </default>
+    <default class="effector">
+      <geom type="cylinder" rgba="0.78 0.6 0.3 1"/>
+    </default>
+
+    <!--
+      Joint servos: position control with velocity feedback (kp N·m/rad, kv N·m·s/rad) and a torque
+      limit (forcerange, N·m). The control range follows each joint's range.
+    -->
+    <default class="servo_large">
+      <position kp="1500" kv="150" forcerange="-60 60" inheritrange="1"/>
+    </default>
+    <default class="servo_medium">
+      <position kp="800" kv="80" forcerange="-40 40" inheritrange="1"/>
+    </default>
+    <default class="servo_small">
+      <position kp="200" kv="12" forcerange="-15 15" inheritrange="1"/>
+    </default>
+    <default class="servo_tool">
+      <position kp="100" kv="6" forcerange="-10 10" inheritrange="1"/>
+    </default>
+
+    <!-- Reaction-wheel motors: torque command (N·m), clamped to what a small-sat wheel can do. -->
+    <default class="wheel_motor">
+      <motor ctrlrange="-0.2 0.2"/>
+    </default>
+  </default>
+</mujoco>

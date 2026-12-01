@@ -10,15 +10,16 @@ export class BodyMirror {
   private readonly groups: THREE.Group[] = [];
   private readonly frames: THREE.Object3D[] = [];
 
-  constructor(mj: Mujoco, model: MjModel) {
+  /** `frames` names the bodies that get an axis triad (all bodies if omitted). */
+  constructor(mj: Mujoco, model: MjModel, options: { frames?: readonly string[]; frameLength?: number } = {}) {
     const bodyObj = mj.mjtObj.mjOBJ_BODY.value;
     const geomObj = mj.mjtObj.mjOBJ_GEOM.value;
 
     for (let b = 0; b < model.nbody; b++) {
       const group = new THREE.Group();
       group.name = mj.mj_id2name(model, bodyObj, b) || `body ${b}`;
-      if (b > 0) {
-        const frame = frameTriad(0.8);
+      if (b > 0 && (!options.frames || options.frames.includes(group.name))) {
+        const frame = frameTriad(options.frameLength ?? 0.8);
         group.add(frame);
         this.frames.push(frame);
       }

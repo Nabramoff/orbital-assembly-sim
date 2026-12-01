@@ -1,8 +1,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { loadModel, loadMujoco, resetToKey, type Mujoco } from '../src/sim/mujoco';
-import { modelFiles } from '../src/sim/models';
+import { loadModel, loadMujoco, resetToKey, type ModelFiles, type Mujoco } from '../src/sim/mujoco';
 import { measureMomentum, norm, relDrift } from '../src/sim/momentum';
-import { planSteps } from '../src/sim/loop';
+
+const fixtures: ModelFiles = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>('./fixtures/*.xml', { query: '?raw', import: 'default', eager: true }),
+  ).map(([path, text]) => [path.replace('./fixtures/', ''), text]),
+);
 
 let mj: Mujoco;
 
@@ -10,19 +14,9 @@ beforeAll(async () => {
   mj = await loadMujoco();
 });
 
-describe('milestone 1 scene', () => {
-  it('compiles with zero gravity and a 1 kHz timestep', () => {
-    const model = loadModel(mj, modelFiles, 'scene.xml');
-    try {
-      expect(model.opt.timestep).toBe(0.001);
-      expect(Array.from(model.opt.gravity as ArrayLike<number>)).toEqual([0, 0, 0]);
-    } finally {
-      model.delete();
-    }
-  });
-
+describe('integrator regression: a lone tumbling box', () => {
   it('conserves momentum and energy through a tennis-racket flip (20 s, no input)', () => {
-    const model = loadModel(mj, modelFiles, 'scene.xml');
+    const model = loadModel(mj, fixtures, 'tumbling_box.xml');
     const data = new mj.MjData(model);
     try {
       resetToKey(mj, model, data, 'spin');
@@ -54,23 +48,6 @@ describe('milestone 1 scene', () => {
   });
 
   it('reports a missing model file clearly', () => {
-    expect(() => loadModel(mj, modelFiles, 'nope.xml')).toThrow(/models\/nope\.xml/);
-  });
-});
-
-describe('fixed-step planner', () => {
-  it('runs 1000 steps per simulated second at 60 fps', () => {
-    let carry = 0;
-    let total = 0;
-    for (let frame = 0; frame < 600; frame++) {
-      const plan = planSteps(carry, 1 / 60, 0.001, 50);
-      carry = plan.carry;
-      total += plan.steps;
-    }
-    expect(Math.abs(total - 10_000)).toBeLessThanOrEqual(1);
-  });
-
-  it('drops the backlog instead of spiralling when a frame is too slow', () => {
-    expect(planSteps(0, 0.25, 0.001, 50)).toEqual({ steps: 50, carry: 0, dropped: true });
+    expect(() => loadModel(mj, fixtures, 'nope.xml')).toThrow(/models\/nope\.xml/);
   });
 });

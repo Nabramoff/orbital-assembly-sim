@@ -13,7 +13,7 @@ export interface View {
 
 const BACKGROUND = 0x0b0a12;
 
-export function createView(container: HTMLElement): View {
+export function createView(container: HTMLElement, options: { cameraPosition?: [number, number, number] } = {}): View {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
@@ -26,7 +26,7 @@ export function createView(container: HTMLElement): View {
   // MuJoCo is z-up, so the camera is too.
   const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.05, 5000);
   camera.up.set(0, 0, 1);
-  camera.position.set(3.4, -2.8, 1.7);
+  camera.position.set(...(options.cameraPosition ?? [3.4, -2.8, 1.7]));
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;

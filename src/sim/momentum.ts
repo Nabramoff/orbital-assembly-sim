@@ -35,9 +35,31 @@ export function measureMomentum(mj: Mujoco, model: MjModel, data: MjData): Momen
   };
 }
 
+/**
+ * Angular momentum of one body's subtree about the whole system's centre of mass, measured in the
+ * frame moving with that centre of mass (N·m·s). Summed over a partition of the bodies, these add
+ * up to the total. Call `measureMomentum` first: it computes the subtree quantities this reads.
+ */
+export function subtreeAngularMomentum(model: MjModel, data: MjData, body: number): Vec3 {
+  const mass: number = model.body_subtreemass[body];
+  const com = data.subtree_com;
+  const lin = data.subtree_linvel;
+  const ang = data.subtree_angmom;
+  const b = 3 * body;
+  const rx = com[b] - com[0], ry = com[b + 1] - com[1], rz = com[b + 2] - com[2];
+  const vx = lin[b] - lin[0], vy = lin[b + 1] - lin[1], vz = lin[b + 2] - lin[2];
+  return [
+    ang[b] + mass * (ry * vz - rz * vy),
+    ang[b + 1] + mass * (rz * vx - rx * vz),
+    ang[b + 2] + mass * (rx * vy - ry * vx),
+  ];
+}
+
 export const norm = (v: Vec3): number => Math.hypot(v[0], v[1], v[2]);
+export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
 /** |a − b| / max(|b|, floor): relative drift that stays meaningful when the reference is ~0. */
 export function relDrift(a: Vec3, b: Vec3, floor = 1e-9): number {
-  return norm([a[0] - b[0], a[1] - b[1], a[2] - b[2]]) / Math.max(norm(b), floor);
+  return norm(sub(a, b)) / Math.max(norm(b), floor);
 }

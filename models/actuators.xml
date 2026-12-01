@@ -1,0 +1,17 @@
+<mujoco>
+  <actuator>
+    <!-- Arm servos: ctrl is the target joint angle (rad). -->
+    <position name="j1" joint="j1" class="servo_large"/>
+    <position name="j2" joint="j2" class="servo_large"/>
+    <position name="j3" joint="j3" class="servo_medium"/>
+    <position name="j4" joint="j4" class="servo_medium"/>
+    <position name="j5" joint="j5" class="servo_small"/>
+    <position name="j6" joint="j6" class="servo_small"/>
+    <position name="j7" joint="j7" class="servo_tool"/>
+
+    <!-- Reaction-wheel motors: ctrl is the motor torque (N·m). Idle until attitude hold (milestone 4). -->
+    <motor name="rw_x" joint="rw_x" class="wheel_motor"/>
+    <motor name="rw_y" joint="rw_y" class="wheel_motor"/>
+    <motor name="rw_z" joint="rw_z" class="wheel_motor"/>
+  </actuator>
+</mujoco>

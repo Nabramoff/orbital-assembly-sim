@@ -1,31 +1,52 @@
 <!--
-  Milestone 1 scene: one free-floating rigid body in zero-g.
+  The servicer in zero-g: a free-floating 150 kg bus carrying a 7-joint arm and three
+  reaction wheels. Everything that moves is a MuJoCo body, so every internal force (arm
+  servos, wheel motors, joint friction, contacts) is equal and opposite, and total linear
+  and angular momentum can only change if something outside the system pushes on it.
 
-  The box stands in for the servicer bus (150 kg, 1.0 x 0.7 x 0.4 m). The "spin"
-  keyframe starts it turning about its intermediate principal axis (body y) with a
-  small wobble, so every so often it flips end over end (the Dzhanibekov or
-  tennis-racket effect) while its angular momentum and kinetic energy stay
-  constant. That makes it a cheap end-to-end check of the engine, the integrator
-  and the renderer.
+  Files (edit any of them by hand; the dev server reloads on save):
+    defaults.xml   joint friction, damping, rotor inertia, servo gains and torque limits
+    servicer.xml   the bus, its reaction wheels and the arm mount
+    arm.xml        the 7-joint arm
+    actuators.xml  arm servos and wheel motors
 
-  Units are SI (m, kg, s). For now the world z axis points "up", away from Earth.
+  Units are SI (m, kg, s, N·m). The world z axis points "up", away from Earth.
 -->
-<mujoco model="m1-free-body">
-  <compiler angle="radian"/>
+<mujoco model="servicer">
+  <compiler angle="radian" autolimits="true"/>
 
-  <option timestep="0.001" integrator="RK4" gravity="0 0 0">
+  <!--
+    RK4 at 1 kHz conserves momentum to ~1e-14, where semi-implicit Euler drifts ~1e-3. The tight
+    solver tolerance matters too: at the default (1e-8) the joint-friction forces aren't solved
+    exactly, RK4 loses its accuracy at stick-slip transitions, and momentum drifts ~1e-5 over 10 s.
+  -->
+  <option timestep="0.001" integrator="RK4" gravity="0 0 0" tolerance="1e-12">
     <flag energy="enable"/>
   </option>
 
+  <include file="defaults.xml"/>
+
   <worldbody>
-    <body name="bus" pos="0 0 0">
-      <freejoint name="bus"/>
-      <geom name="bus" type="box" size="0.5 0.35 0.2" mass="150" rgba="0.62 0.6 0.56 1"/>
-    </body>
+    <include file="servicer.xml"/>
   </worldbody>
 
+  <include file="actuators.xml"/>
+
   <keyframe>
-    <!-- Free-joint qvel: linear velocity in the world frame, then angular velocity in the body frame. -->
-    <key name="spin" qpos="0 0 0 1 0 0 0" qvel="0 0 0 0.02 1.2 0.02"/>
+    <!--
+      qpos order: bus free joint (x y z, qw qx qy qz), wheels rw_x rw_y rw_z, arm j1..j7.
+      qvel order: bus (vx vy vz in world, wx wy wz in the bus frame), wheels, arm.
+      ctrl order: arm servo targets j1..j7 (rad), then wheel torques rw_x rw_y rw_z (N·m).
+      Adding or removing a joint shifts these vectors, so update them together.
+    -->
+    <!-- Arm in its ready pose (shoulder 45°, elbow 90°, wrist 45°), everything at rest. -->
+    <key name="ready"
+         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0"
+         ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0"/>
+    <!-- Same pose with the bus tumbling slowly and the wheels spinning: a harder conservation test. -->
+    <key name="tumble"
+         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0"
+         qvel="0 0 0 0.01 -0.02 0.015   50 -80 30   0 0 0 0 0 0 0"
+         ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0"/>
   </keyframe>
 </mujoco>
