@@ -8,7 +8,6 @@ import { planSteps } from './sim/loop';
 import { Session } from './sim/session';
 import { CAPTURE_ENVELOPE, type Approach } from './sim/grapple';
 import { DEMOS } from './sim/demos';
-import { quatAngleDeg } from './sim/attitude';
 import { mat3ToQuat, qangle, readV3, vadd, vnorm, vscale, vsub, type V3 } from './math';
 import { createView, mainCameraOnly } from './render/view';
 import { BodyMirror } from './render/bodies';
@@ -19,13 +18,15 @@ import { ApproachLine } from './render/approachLine';
 import { Hud, fixed, missionTime, sci } from './ui/hud';
 import { Controls } from './ui/controls';
 import { KeyboardJog } from './ui/teleop';
+import { DEFAULT_PROFILE } from './control/profile';
+import { DEFAULT_ATTITUDE } from './control/attitude';
 
 /** At 1 kHz this is 50 ms of simulated time per frame; below ~20 fps the sim runs in slow motion. */
 const MAX_STEPS_PER_FRAME = 50;
 /** Offset from the system's centre of mass to the point the camera orbits: the arm's workspace. */
 const VIEW_OFFSET: V3 = [0.45, 0.1, 0.1];
 /** Jog speeds: normal and with Shift held. */
-const MOVE_SPEED = { normal: 0.1, fine: 0.025 }; // m/s
+const MOVE_SPEED = { normal: DEFAULT_PROFILE.speed, fine: DEFAULT_PROFILE.speed / 4 }; // m/s
 const TURN_SPEED = { normal: (20 * Math.PI) / 180, fine: (5 * Math.PI) / 180 }; // rad/s
 
 async function main(): Promise<void> {
@@ -58,20 +59,22 @@ async function main(): Promise<void> {
     [
       { key: 'clock', label: 'CLOCK' },
       { key: 'rate', label: 'PHYSICS' },
-      { key: 'att', label: 'BUS TURNED' },
+      { key: 'hold', label: 'ATTITUDE HOLD' },
+      { key: 'att', label: 'ATT ERROR' },
       { key: 'spin', label: 'BUS RATE' },
+      { key: 'wheels', label: 'WHEEL SPEED', bars: ['X', 'Y', 'Z'] },
       { key: 'tool', label: 'TOOL ERROR' },
       { key: 'grapple', label: 'GRAPPLE' },
       { key: 'Larm', label: 'L ARM  N·m·s' },
       { key: 'Lbus', label: 'L BUS  N·m·s' },
+      { key: 'Lwheels', label: 'L WHEELS  N·m·s' },
       { key: 'dL', label: 'ΔL TOTAL  N·m·s' },
       { key: 'mode', label: 'ARM' },
     ],
-    'WASD QE move · IJKL UO turn · SHIFT fine · G grab\ndrag the ghost · T move/turn · C tool cam · 1 2 demos · SPACE pause · R reset',
+    'WASD QE move · IJKL UO turn · SHIFT fine · G grab · H hold\ndrag the ghost · T move/turn · C tool cam · X x-ray · 1 2 demos · SPACE pause · R reset',
   );
 
   let reference: Momentum;
-  const busQuat0 = [1, 0, 0, 0];
   let paused = false;
 
   const reset = () => {
@@ -80,7 +83,6 @@ async function main(): Promise<void> {
     const b = servicer.bus;
     const q = data.xquat;
     const p = data.xpos;
-    for (let i = 0; i < 4; i++) busQuat0[i] = q[4 * b + i];
     busGhost.position.set(p[3 * b], p[3 * b + 1], p[3 * b + 2]);
     busGhost.quaternion.set(q[4 * b + 1], q[4 * b + 2], q[4 * b + 3], q[4 * b]);
   };
@@ -111,6 +113,32 @@ async function main(): Promise<void> {
     toolCamFrame.hidden = !toolCam.enabled;
     controls.setActive('cam', toolCam.enabled);
   };
+  const toggleHold = () => {
+    session.attitude.enabled = !session.attitude.enabled;
+    controls.setActive('hold', session.attitude.enabled);
+    hud.say(
+      session.attitude.enabled
+        ? 'Attitude hold on: the wheels take the arm\'s push-back and bring the bus home.'
+        : 'Attitude hold off: nothing stops the bus turning when the arm moves.',
+      session.attitude.enabled ? 'good' : 'warn',
+    );
+  };
+  let xray = false;
+  const busMeshes = bodies.meshes('bus');
+  const wheelMeshes = servicer.wheelBodies.map((_, i) => bodies.meshes(['rw_x', 'rw_y', 'rw_z'][i]));
+  const wheelIdle = new THREE.Color(0x000000);
+  const wheelBusy = new THREE.Color(0xe8c27a).multiplyScalar(0.8);
+  const wheelFull = new THREE.Color(0xff6a4d);
+  const toggleXray = () => {
+    xray = !xray;
+    for (const mesh of busMeshes) {
+      mesh.material.transparent = xray;
+      mesh.material.opacity = xray ? 0.16 : 1;
+      mesh.material.depthWrite = !xray;
+      mesh.material.needsUpdate = true;
+    }
+    controls.setActive('xray', xray);
+  };
   const toggleGizmo = () => {
     const mode = target.toggleMode();
     hud.say(mode === 'rotate' ? 'Drag the rings to turn the target.' : 'Drag the arrows to move the target.', 'info', 2500);
@@ -118,13 +146,16 @@ async function main(): Promise<void> {
 
   const controls = new Controls(document.getElementById('controls')!, [
     { id: 'grab', label: 'Grab', title: 'Capture the pin, or let go (G)', onClick: grab },
+    { id: 'hold', label: 'Hold', title: 'Turn reaction-wheel attitude hold on or off (H)', onClick: toggleHold },
     { id: 'cam', label: 'Tool cam', title: 'Show or hide the end-effector camera (C)', onClick: toggleToolCam },
+    { id: 'xray', label: 'X-ray', title: 'See through the bus to the reaction wheels (X)', onClick: toggleXray },
     { id: 'gizmo', label: 'Move/Turn', title: 'Switch the target handles between moving and turning (T)', onClick: toggleGizmo },
     ...DEMOS.map((demo) => ({ id: demo.id, label: demo.label, title: demo.summary, onClick: () => session.play(demo.id) })),
     { id: 'pause', label: 'Pause', title: 'Pause or resume (Space)', onClick: togglePause },
     { id: 'reset', label: 'Reset', title: 'Back to the start (R)', onClick: reset },
   ]);
   controls.setActive('cam', true);
+  controls.setActive('hold', true);
 
   reset();
   hud.say('Fly the tool to the pin on the floating box, line it up until the line turns green, then press G.', 'info', 12000);
@@ -135,6 +166,8 @@ async function main(): Promise<void> {
     const demo = DEMOS[Number(event.key) - 1];
     if (demo) session.play(demo.id);
     else if (event.code === 'KeyG') grab();
+    else if (event.code === 'KeyH') toggleHold();
+    else if (event.code === 'KeyX') toggleXray();
     else if (event.code === 'KeyC') toggleToolCam();
     else if (event.code === 'KeyT') toggleGizmo();
     else if (event.code === 'Space') togglePause();
@@ -199,6 +232,13 @@ async function main(): Promise<void> {
       grapple.state === 'latched' ? null : grapple.state === 'drawing' || approach?.ready ? 'ready' : approach!.distance < 0.15 ? 'near' : 'far',
     );
 
+    // Wheels glow as they spin up toward their speed limit (visible in x-ray).
+    session.attitude.wheels.forEach((w, i) => {
+      for (const mesh of wheelMeshes[i]) {
+        mesh.material.emissive.copy(wheelIdle).lerp(w.fill < 0.7 ? wheelBusy : wheelFull, Math.min(1, w.fill / 0.7));
+      }
+    });
+
     // Follow the system's centre of mass: with no external forces it never accelerates, so the
     // camera is an inertial observer and the bus's own motion stays visible.
     const com = data.subtree_com;
@@ -217,14 +257,33 @@ async function main(): Promise<void> {
       const lBus = sub(sub(momentum.angular, lArm), lWheels);
       const toolQuat = mat3ToQuat(data.site_xmat, 9 * servicer.toolSite);
 
-      hud.setSubtitle(paused ? 'PAUSED' : 'M3 · REACH AND GRAB');
+      const att = session.attitude;
+      const wheels = att.wheels;
+      hud.setSubtitle(paused ? 'PAUSED' : 'M4 · ATTITUDE HOLD');
       hud.set('clock', missionTime(data.time));
       hud.set('rate', `${Math.round(1 / dt)} Hz · ${fixed(paused ? 0 : realtime, 2)}× · ${fixed(physicsMs, 2)} ms`);
-      hud.set('att', `${fixed(quatAngleDeg(busQuat0, 0, data.xquat, 4 * servicer.bus), 2)}°`);
+      hud.set(
+        'hold',
+        !att.enabled
+          ? 'OFF'
+          : wheels.some((w) => w.speedLimited)
+            ? 'ON · WHEEL AT SPEED LIMIT'
+            : wheels.some((w) => w.torqueLimited)
+              ? 'ON · TORQUE-LIMITED'
+              : 'ON',
+      );
+      hud.set('att', `${fixed((vnorm(att.error(data)) * 180) / Math.PI, 2)}°`);
       hud.set('spin', `${fixed((servicer.busRate(data) * 180) / Math.PI, 2)} °/s`);
+      hud.setBars(
+        'wheels',
+        wheels.map((w) => w.speed / DEFAULT_ATTITUDE.maxSpeed),
+        `${Math.round(Math.max(...wheels.map((w) => w.fill)) * 100)}%`,
+      );
       hud.set(
         'tool',
-        `${fixed(vnorm(vsub(session.target.pos, toolPos)) * 1000, 0)} mm · ${fixed((qangle(session.target.quat, toolQuat) * 180) / Math.PI, 1)}°`,
+        session.script
+          ? '—' // scripted moves drive the joints directly, not the tool target
+          : `${fixed(vnorm(vsub(session.target.pos, toolPos)) * 1000, 0)} mm · ${fixed((qangle(session.target.quat, toolQuat) * 180) / Math.PI, 1)}°`,
       );
       hud.set(
         'grapple',
@@ -236,6 +295,7 @@ async function main(): Promise<void> {
       );
       hud.set('Larm', fixed(norm(lArm), 3));
       hud.set('Lbus', fixed(norm(lBus), 3));
+      hud.set('Lwheels', fixed(norm(lWheels), 3));
       hud.set('dL', sci(norm(sub(momentum.angular, reference.angular))));
       hud.set(
         'mode',
@@ -255,6 +315,7 @@ async function main(): Promise<void> {
   requestAnimationFrame((now) => {
     last = now;
     status.classList.add('hidden');
+    window.setTimeout(() => (status.hidden = true), 700); // gone for good once the fade is done
     frame(now);
   });
 }

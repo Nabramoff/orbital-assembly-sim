@@ -68,6 +68,11 @@ export class BodyMirror {
     }
   }
 
+  /** The meshes drawn for the named body's geoms. */
+  meshes(name: string): THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] {
+    return this.group(name).children.filter((c): c is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> => c instanceof THREE.Mesh);
+  }
+
   /** The group that mirrors the named body. */
   group(name: string): THREE.Group {
     const group = this.groups.find((g) => g.name === name);

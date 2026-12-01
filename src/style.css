@@ -86,6 +86,60 @@ body {
   text-align: right;
 }
 
+.hud-bars {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-bars .bar-axis {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.hud-bars .bar {
+  position: relative;
+  width: 30px;
+  height: 7px;
+  margin-right: 4px;
+  border: 1px solid var(--line);
+}
+
+/* Centre tick: zero speed. */
+.hud-bars .bar::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: rgba(217, 214, 227, 0.35);
+}
+
+.hud-bars .bar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--fg);
+  opacity: 0.7;
+}
+
+.hud-bars .bar i.warn {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.hud-bars .bar i.full {
+  background: var(--error);
+  opacity: 1;
+}
+
+.hud-bars .bar-text {
+  min-width: 34px;
+  text-align: right;
+}
+
 .hud-keys {
   margin-top: 8px;
   padding-top: 6px;
@@ -212,6 +266,10 @@ body {
 
 #status.hidden {
   opacity: 0;
+}
+
+#status[hidden] {
+  display: none;
 }
 
 #status.error {

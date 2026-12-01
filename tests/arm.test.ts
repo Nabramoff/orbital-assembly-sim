@@ -76,7 +76,7 @@ describe('end-effector control on a free-floating base', () => {
   it('takes over smoothly when a scripted move ends', () => {
     s.reset();
     s.play('sweep');
-    run(22.2); // the sweep takes 22 s
+    run(42.2); // the sweep takes 42 s
     expect(s.script).toBe(null);
     const handoff = s.toolPose();
     run(1);
