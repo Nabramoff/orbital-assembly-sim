@@ -20,7 +20,7 @@ export class Servicer {
   /** Actuator ids: arm servos (ctrl = target angle, rad) and wheel motors (ctrl = torque, N·m). */
   readonly armActuators: readonly number[];
   readonly wheelActuators: readonly number[];
-  /** qpos and dof addresses of the arm joints, and their ranges (rad). */
+  /** qpos and dof addresses of the arm joints, and their ranges (rad; ±Infinity for the continuous tool roll). */
   readonly armQpos: readonly number[];
   readonly armDofs: readonly number[];
   readonly armRange: readonly (readonly [number, number])[];
@@ -46,7 +46,8 @@ export class Servicer {
     const range = model.jnt_range;
     this.armQpos = armJoints.map((j) => qposAdr[j]);
     this.armDofs = armJoints.map((j) => dofAdr[j]);
-    this.armRange = armJoints.map((j) => [range[2 * j], range[2 * j + 1]] as const);
+    // A joint without limits (the continuous tool roll) gets an infinite range.
+    this.armRange = armJoints.map((j) => (model.jnt_limited[j] ? ([range[2 * j], range[2 * j + 1]] as const) : ([-Infinity, Infinity] as const)));
     this.endLink = requireId(mj, model, 'mjOBJ_BODY', 'link7');
     this.shoulder = requireId(mj, model, 'mjOBJ_BODY', 'link2');
     this.toolSite = requireId(mj, model, 'mjOBJ_SITE', 'tool');

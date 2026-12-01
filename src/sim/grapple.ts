@@ -18,10 +18,26 @@ export const CAPTURE_ENVELOPE: CaptureEnvelope = { distance: 0.04, angleDeg: 12,
 
 export interface Approach extends CaptureEnvelope {
   ready: boolean;
+  /** Which grapple target this is (index into `Grapple.targets`). */
+  target: number;
 }
 
-/** open: free · drawing: the arm is drawing the pin into the seat · latched: welded. */
+/** open: free · drawing: the arm is drawing a pin into the seat · latched: welded. */
 export type LatchState = 'open' | 'drawing' | 'latched';
+
+/** Something the end effector can grab: a grapple pin (site) and the weld that holds its body. */
+export interface GrappleTarget {
+  name: string;
+  weld: number;
+  fixture: number;
+  /** The body the weld holds (the payload or panel). */
+  body: number;
+  /**
+   * Keyed fixtures only accept the tool at one roll: the tool's orientation in the pin's frame.
+   * Unkeyed (null), the tool keeps whatever roll it captured at.
+   */
+  key: Quat | null;
+}
 
 /** Turns a frame half a turn about x, flipping z: the tool facing the pin. */
 const FLIP: Quat = [0, 1, 0, 0];
@@ -35,13 +51,31 @@ export interface GrappleSettings {
   abortFactor: number;
 }
 
-export const DEFAULT_GRAPPLE: GrappleSettings = { seatTolerance: 0.0015, seatAngle: 0.01, drawTimeout: 4, abortFactor: 1.6 };
+/** The timeout allows for a keyed fixture's half-turn of the tool about the pin at 20°/s. */
+export const DEFAULT_GRAPPLE: GrappleSettings = { seatTolerance: 0.0015, seatAngle: 0.01, drawTimeout: 12, abortFactor: 1.6 };
 
 /**
- * The latching end effector. Inside the capture envelope, `capture` starts drawing in: the arm steers
- * the tool to the seated pose (pin knob at the seat, axes lined up, roll kept as captured), following
- * the pin as it drifts. Once seated, the weld between the last link and the payload switches on at the
- * pose they are actually in, so it never has to drag anything into place.
+ * Finds the model's grapple targets by name: each weld called `grasp` or `grasp_<thing>` holds what
+ * the end effector grabs by the site `grapple` or `<thing>_grapple`.
+ */
+export function findGrappleTargets(mj: Mujoco, model: MjModel): GrappleTarget[] {
+  const targets: GrappleTarget[] = [];
+  const eqObj = mj.mjtObj.mjOBJ_EQUALITY.value;
+  for (let e = 0; e < model.neq; e++) {
+    const name = mj.mj_id2name(model, eqObj, e);
+    if (name !== 'grasp' && !name.startsWith('grasp_')) continue;
+    const thing = name === 'grasp' ? '' : name.slice('grasp_'.length);
+    const fixture = requireId(mj, model, 'mjOBJ_SITE', thing ? `${thing}_grapple` : 'grapple');
+    targets.push({ name: thing || 'payload', weld: e, fixture, body: model.eq_obj2id[e], key: null });
+  }
+  return targets;
+}
+
+/**
+ * The latching end effector. Inside the capture envelope of a target, `capture` starts drawing in:
+ * the arm steers the tool to the seated pose (pin knob at the seat, axes lined up, roll kept as
+ * captured), following the pin as it drifts. Once seated, that target's weld switches on at the pose
+ * the bodies are actually in, so it never has to drag anything into place.
  *
  * That ordering matters. MuJoCo's weld pushes its two bodies at two slightly different points whenever
  * it's stretched, which adds a small torque to the whole system; easing the weld's target pose to pull
@@ -50,67 +84,71 @@ export const DEFAULT_GRAPPLE: GrappleSettings = { seatTolerance: 0.0015, seatAng
  */
 export class Grapple {
   state: LatchState = 'open';
-  private readonly weld: number;
+  readonly targets: GrappleTarget[];
+  /** The target being drawn in or held, or −1. */
+  active = -1;
+  /** Targets that can't be grabbed right now (say, a panel that isn't next, or one already latched). */
+  readonly disabled = new Set<number>();
   private readonly tool: number;
-  private readonly fixture: number;
   /** Tool point to seat, along the tool axis (m). */
   private readonly seatDepth: number;
   private readonly vel;
-  private roll: Quat = [1, 0, 0, 0];
+  /** The tool's orientation in the pin's frame once seated. */
+  private grip: Quat = FLIP;
   private drawStart = 0;
 
   constructor(
     private readonly mj: Mujoco,
     private readonly model: MjModel,
-    names: { weld: string; tool: string; seat: string; fixture: string },
+    names: { tool: string; seat: string },
     private readonly envelope: CaptureEnvelope = CAPTURE_ENVELOPE,
     private readonly settings: GrappleSettings = DEFAULT_GRAPPLE,
   ) {
-    this.weld = requireId(mj, model, 'mjOBJ_EQUALITY', names.weld);
+    this.targets = findGrappleTargets(mj, model);
     this.tool = requireId(mj, model, 'mjOBJ_SITE', names.tool);
-    this.fixture = requireId(mj, model, 'mjOBJ_SITE', names.fixture);
     const seat = requireId(mj, model, 'mjOBJ_SITE', names.seat);
     this.seatDepth = vnorm(vsub(readV3(model.site_pos, 3 * this.tool), readV3(model.site_pos, 3 * seat)));
     this.vel = new mj.DoubleBuffer(6);
   }
 
-  /** Body ids the weld joins: the end link (body1) and the payload (body2). */
-  get bodies(): [number, number] {
-    return [this.model.eq_obj1id[this.weld], this.model.eq_obj2id[this.weld]];
+  /** The body being held, or −1. */
+  get heldBody(): number {
+    return this.state === 'latched' ? this.targets[this.active].body : -1;
   }
 
   /**
-   * How the tool lines up with the grapple fixture. Needs current positions and velocities
-   * (`measureMomentum`, or mj_kinematics + mj_comPos + mj_comVel).
+   * How the tool lines up with the nearest grabbable target, or null if there is none. Needs current
+   * positions and velocities (`measureMomentum`, or mj_kinematics + mj_comPos + mj_comVel).
    */
-  approach(data: MjData): Approach {
-    const tool = this.sitePose(data, this.tool);
-    const pin = this.sitePose(data, this.fixture);
-    const distance = vnorm(vsub(pin.pos, tool.pos));
-    const facing = -vdot(qrotate(tool.quat, [0, 0, 1]), qrotate(pin.quat, [0, 0, 1]));
-    const angleDeg = (Math.acos(Math.min(1, Math.max(-1, facing))) * 180) / Math.PI;
-
-    const site = this.mj.mjtObj.mjOBJ_SITE.value;
-    this.mj.mj_objectVelocity(this.model, data, site, this.tool, this.vel, 0);
-    const t = Array.from(this.vel.GetView() as Float64Array);
-    this.mj.mj_objectVelocity(this.model, data, site, this.fixture, this.vel, 0);
-    const p = Array.from(this.vel.GetView() as Float64Array);
-    const rateDeg = (vnorm([p[0] - t[0], p[1] - t[1], p[2] - t[2]]) * 180) / Math.PI;
-    const speed = vnorm([p[3] - t[3], p[4] - t[4], p[5] - t[5]]);
-
-    const e = this.envelope;
-    const ready = distance <= e.distance && angleDeg <= e.angleDeg && speed <= e.speed && rateDeg <= e.rateDeg;
-    return { distance, angleDeg, speed, rateDeg, ready };
+  approach(data: MjData): Approach | null {
+    let best: Approach | null = null;
+    this.targets.forEach((_, i) => {
+      if (this.disabled.has(i)) return;
+      const a = this.approachTo(data, i);
+      if (!best || a.distance < best.distance) best = a;
+    });
+    return best;
   }
 
-  /** Starts drawing the pin in, if the approach is inside the envelope. Returns whether it started. */
+  /** Starts drawing in the nearest target, if the approach is inside the envelope. */
   capture(data: MjData): boolean {
-    if (this.state !== 'open' || !this.approach(data).ready) return false;
-    // Keep the roll the pin was captured at, so the tool doesn't have to turn about its own axis.
-    const tool = this.sitePose(data, this.tool);
-    const pin = this.sitePose(data, this.fixture);
-    const pinInTool = qmul(qconj(qmul(tool.quat, FLIP)), pin.quat);
-    this.roll = qnormalize([pinInTool[0], 0, 0, pinInTool[3]]); // twist about the tool axis
+    if (this.state !== 'open') return false;
+    const a = this.approach(data);
+    if (!a?.ready) return false;
+    const target = this.targets[a.target];
+    if (target.key) {
+      // Keyed: the tool turns about the round pin to the fixture's one accepted roll before the weld
+      // closes, so the part doesn't move.
+      this.grip = target.key;
+    } else {
+      // Unkeyed: keep the roll it was captured at, so the tool doesn't turn about its own axis.
+      const tool = this.sitePose(data, this.tool);
+      const pin = this.sitePose(data, target.fixture);
+      const pinInTool = qmul(qconj(qmul(tool.quat, FLIP)), pin.quat);
+      const roll = qnormalize([pinInTool[0], 0, 0, pinInTool[3]]); // twist about the tool axis
+      this.grip = qmul(qconj(roll), FLIP);
+    }
+    this.active = a.target;
     this.drawStart = data.time;
     this.state = 'drawing';
     return true;
@@ -118,8 +156,8 @@ export class Grapple {
 
   /** Where the tool should be, while drawing in, for the pin to sit in the seat. */
   drawTarget(data: MjData): { pos: V3; quat: Quat } {
-    const pin = this.sitePose(data, this.fixture);
-    const quat = qmul(qmul(pin.quat, qconj(this.roll)), FLIP);
+    const pin = this.sitePose(data, this.targets[this.active].fixture);
+    const quat = qmul(pin.quat, this.grip);
     const pos = vsub(pin.pos, vscale(qrotate(pin.quat, [0, 0, 1]), this.seatDepth));
     return { pos, quat };
   }
@@ -132,58 +170,88 @@ export class Grapple {
     if (this.state !== 'drawing') return;
     const target = this.drawTarget(data);
     const tool = this.sitePose(data, this.tool);
-    const offset = vnorm(vsub(target.pos, tool.pos));
-    const angle = qangle(target.quat, tool.quat);
-    if (offset <= this.settings.seatTolerance && angle <= this.settings.seatAngle) {
-      this.closeWeld(data);
+    if (vnorm(vsub(target.pos, tool.pos)) <= this.settings.seatTolerance && qangle(target.quat, tool.quat) <= this.settings.seatAngle) {
+      this.closeWeld(data, this.targets[this.active].weld);
+      this.state = 'latched';
       return;
     }
-    const a = this.approach(data);
+    const a = this.approachTo(data, this.active);
     const loose = this.settings.abortFactor;
     const lost = a.distance > this.envelope.distance * loose + this.seatDepth || a.angleDeg > this.envelope.angleDeg * loose;
-    if (lost || data.time - this.drawStart > this.settings.drawTimeout) this.state = 'open';
+    if (lost || data.time - this.drawStart > this.settings.drawTimeout) this.reset();
   }
 
   release(data: MjData): void {
-    data.eq_active[this.weld] = 0;
-    this.state = 'open';
+    if (this.active >= 0) data.eq_active[this.targets[this.active].weld] = 0;
+    this.reset();
   }
 
-  /** How far the payload sits from where the weld holds it (m, rad). Zero the moment it latches. */
+  /** How far the held body sits from where the weld holds it (m, rad). Zero the moment it latches. */
   weldError(data: MjData): { position: number; angle: number } {
-    const d = this.model.eq_data;
-    const i = this.weld * this.mj.mjNEQDATA;
-    const now = this.relativePose(data);
-    return {
-      position: vnorm(vsub(now.pos, readV3(d, i + 3))),
-      angle: qangle(now.quat, readQuat(d, i + 6)),
-    };
+    return weldStretch(this.mj, this.model, data, this.targets[this.active].weld);
   }
 
-  /** Welds at the current relative pose: nothing is stretched, so nothing jumps. */
-  private closeWeld(data: MjData): void {
-    const { pos, quat } = this.relativePose(data);
-    const d = this.model.eq_data;
-    const i = this.weld * this.mj.mjNEQDATA;
-    // Weld data: anchor (3), relative position (3), relative quaternion (4), torque scale (1).
-    d.set([0, 0, 0, pos[0], pos[1], pos[2], quat[0], quat[1], quat[2], quat[3]], i);
-    data.eq_active[this.weld] = 1;
-    this.state = 'latched';
+  /** Welds an equality's two bodies at their current relative pose: nothing is stretched, nothing jumps. */
+  closeWeld(data: MjData, weld: number): void {
+    closeWeldHere(this.mj, this.model, data, weld);
   }
 
-  /** Pose of the payload (body2) in the end link's (body1) frame. */
-  private relativePose(data: MjData): { pos: V3; quat: Quat } {
-    const [b1, b2] = this.bodies;
-    const q1 = readQuat(data.xquat, 4 * b1);
-    const rel = vsub(readV3(data.xpos, 3 * b2), readV3(data.xpos, 3 * b1));
-    return { pos: qrotate(qconj(q1), rel), quat: qnormalize(qmul(qconj(q1), readQuat(data.xquat, 4 * b2))) };
-  }
-
-  private sitePose(data: MjData, site: number): { pos: V3; quat: Quat } {
+  /** The pose of a site in the world. */
+  sitePose(data: MjData, site: number): { pos: V3; quat: Quat } {
     return { pos: readV3(data.site_xpos, 3 * site), quat: mat3ToQuat(data.site_xmat, 9 * site) };
+  }
+
+  private reset(): void {
+    this.state = 'open';
+    this.active = -1;
+  }
+
+  private approachTo(data: MjData, index: number): Approach {
+    const fixture = this.targets[index].fixture;
+    const tool = this.sitePose(data, this.tool);
+    const pin = this.sitePose(data, fixture);
+    const distance = vnorm(vsub(pin.pos, tool.pos));
+    const facing = -vdot(qrotate(tool.quat, [0, 0, 1]), qrotate(pin.quat, [0, 0, 1]));
+    const angleDeg = (Math.acos(Math.min(1, Math.max(-1, facing))) * 180) / Math.PI;
+
+    const site = this.mj.mjtObj.mjOBJ_SITE.value;
+    this.mj.mj_objectVelocity(this.model, data, site, this.tool, this.vel, 0);
+    const t = Array.from(this.vel.GetView() as Float64Array);
+    this.mj.mj_objectVelocity(this.model, data, site, fixture, this.vel, 0);
+    const p = Array.from(this.vel.GetView() as Float64Array);
+    const rateDeg = (vnorm([p[0] - t[0], p[1] - t[1], p[2] - t[2]]) * 180) / Math.PI;
+    const speed = vnorm([p[3] - t[3], p[4] - t[4], p[5] - t[5]]);
+
+    const e = this.envelope;
+    const ready = distance <= e.distance && angleDeg <= e.angleDeg && speed <= e.speed && rateDeg <= e.rateDeg;
+    return { distance, angleDeg, speed, rateDeg, ready, target: index };
   }
 
   dispose(): void {
     this.vel.delete();
   }
+}
+
+/** Pose of an equality's body2 in its body1 frame. */
+export function relativePose(model: MjModel, data: MjData, weld: number): { pos: V3; quat: Quat } {
+  const b1 = model.eq_obj1id[weld];
+  const b2 = model.eq_obj2id[weld];
+  const q1 = readQuat(data.xquat, 4 * b1);
+  const rel = vsub(readV3(data.xpos, 3 * b2), readV3(data.xpos, 3 * b1));
+  return { pos: qrotate(qconj(q1), rel), quat: qnormalize(qmul(qconj(q1), readQuat(data.xquat, 4 * b2))) };
+}
+
+/** Switches a weld on at its bodies' current relative pose. Weld data: anchor (3), position (3), quaternion (4), torque scale (1). */
+export function closeWeldHere(mj: Mujoco, model: MjModel, data: MjData, weld: number): void {
+  const { pos, quat } = relativePose(model, data, weld);
+  model.eq_data.set([0, 0, 0, pos[0], pos[1], pos[2], quat[0], quat[1], quat[2], quat[3]], weld * mj.mjNEQDATA);
+  data.eq_active[weld] = 1;
+}
+
+/** How far a weld's bodies sit from the pose it holds them at (m, rad). */
+export function weldStretch(mj: Mujoco, model: MjModel, data: MjData, weld: number): { position: number; angle: number } {
+  const d = model.eq_data;
+  const i = weld * mj.mjNEQDATA;
+  const now = relativePose(model, data, weld);
+  return { position: vnorm(vsub(now.pos, readV3(d, i + 3))), angle: qangle(now.quat, readQuat(d, i + 6)) };
 }

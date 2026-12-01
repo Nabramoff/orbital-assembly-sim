@@ -33,7 +33,14 @@
               <geom class="housing" fromto="0 -0.05 0 0 0.05 0" size="0.05" mass="1.5"/>
 
               <body name="link7" pos="0 0 0.1">
-                <joint name="j7" class="joint_small" axis="0 0 1" range="-3.054 3.054"/>
+                <!--
+                  Tool roll is continuous (a slip ring carries power and data across it, as on the
+                  roll joints of some 7-joint arms). Carrying a part from one side of the bus to the
+                  other swings j1 half a turn, and the roll has to turn the other way to keep the
+                  part's orientation; with end stops, a part grabbed at the wrong roll couldn't be
+                  brought round.
+                -->
+                <joint name="j7" class="joint_small" axis="0 0 1"/>
                 <geom class="housing" fromto="0 0 0 0 0 0.06" size="0.05" mass="1"/>
                 <!--
                   Latching end effector: a canister that swallows a grapple pin. "tool" is the

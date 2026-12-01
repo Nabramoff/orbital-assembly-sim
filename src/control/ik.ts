@@ -110,7 +110,7 @@ export class ArmIk {
     // dq = Jᵀ (J Jᵀ + λ²I)⁻¹ e, plus a pull toward the rest pose projected into the null space.
     const e = [ep[0], ep[1], ep[2], rotScale * er[0], rotScale * er[1], rotScale * er[2]].map((x) => x * gain);
     const dq = this.dampedSolve(e);
-    const z = this.command.map((q, j) => restGain * (this.rest[j] - q));
+    const z = this.command.map((q, j) => restGain * this.towardRest(j, q));
     const Jz = new Array(6).fill(0);
     for (let r = 0; r < 6; r++) for (let c = 0; c < n; c++) Jz[r] += J[r * n + c] * z[c];
     const back = this.dampedSolve(Jz);
@@ -129,6 +129,12 @@ export class ArmIk {
       this.command[j] = q;
     }
     return { position: vnorm(ep), angle: vnorm(er) };
+  }
+
+  /** From a joint angle to its rest angle (rad); the shorter way round for a continuous joint. */
+  private towardRest(j: number, q: number): number {
+    const d = this.rest[j] - q;
+    return Number.isFinite(this.sv.armRange[j][0]) ? d : d - 2 * Math.PI * Math.round(d / (2 * Math.PI));
   }
 
   /** Jᵀ (J Jᵀ + λ²I)⁻¹ v for the current Jacobian. */

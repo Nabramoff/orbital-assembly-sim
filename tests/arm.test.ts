@@ -129,7 +129,7 @@ describe('latching end effector', () => {
 
     // Let go and back off: the payload floats free.
     expect(s.grab()).toBe('released');
-    run(3, () => ({ pos: vadd(hold.pos, [-0.15, 0.2, 0.15]), quat: hold.quat }));
+    run(6, () => ({ pos: vadd(hold.pos, [-0.15, 0.2, 0.15]), quat: hold.quat })); // ~5 s at the profile's pace
     expect(vnorm(vsub(pin().pos, s.toolPose().pos))).toBeGreaterThan(0.1);
 
     expect(norm(sub(angularMomentum(), L0))).toBeLessThan(1e-6);

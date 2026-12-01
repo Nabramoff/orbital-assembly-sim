@@ -50,5 +50,19 @@
       <geom name="arm_mount" class="housing" fromto="0 0 0 0 0 0.1" size="0.085" mass="2"/>
       <include file="arm.xml"/>
     </body>
+
+    <!--
+      Solar-wing mount at the bottom of the +y side: a root bracket on a hinge about x. The wing is
+      assembled folded, standing up along this side where the arm reaches every slot, then the hinge
+      swings it out 90° (wing_deploy ctrl -1.5708). "slot1" is where the first panel's bottom edge
+      latches. Two struts tie the hinge line to the bus.
+    -->
+    <geom class="visual" type="box" pos="-0.19 0.4175 -0.52" size="0.02 0.0175 0.015" material="anodized_dark"/>
+    <geom class="visual" type="box" pos="0.19 0.4175 -0.52" size="0.02 0.0175 0.015" material="anodized_dark"/>
+    <body name="wing_root" pos="0 0.455 -0.52">
+      <joint name="wing_hinge" class="wing_hinge" axis="1 0 0" range="-1.75 0.1"/>
+      <geom name="wing_root" class="housing" type="box" size="0.23 0.02 0.02" mass="1"/>
+      <site name="slot1" pos="0 0 0.0225" size="0.01"/>
+    </body>
   </body>
 </mujoco>

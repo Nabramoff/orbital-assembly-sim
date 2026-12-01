@@ -45,6 +45,19 @@
       <geom type="cylinder" contype="2" conaffinity="1" material="gold_anodized"/>
     </default>
 
+    <!-- The wing's deploy hinge: stiff gearing, a little friction. -->
+    <default class="wing_hinge">
+      <joint type="hinge" frictionloss="0.5" damping="3" armature="0.3"/>
+    </default>
+
+    <!-- Solar-wing panels: white structure, cells on the sun side. -->
+    <default class="panel">
+      <geom type="box" material="paint_white"/>
+    </default>
+    <default class="panel_cells">
+      <geom type="box" contype="0" conaffinity="0" group="1" material="solar_cells"/>
+    </default>
+
     <!-- Free-floating payloads and the grapple fixtures the end effector captures. -->
     <default class="payload">
       <geom material="mli_silver"/>
@@ -58,7 +71,7 @@
 
     <!--
       Joint servos: position control with velocity feedback (kp N·m/rad, kv N·m·s/rad) and a torque
-      limit (forcerange, N·m). The control range follows each joint's range.
+      limit (forcerange, N·m). The control range follows each joint's range, where it has one.
     -->
     <default class="servo_large">
       <position kp="1500" kv="150" forcerange="-60 60" inheritrange="1"/>
@@ -69,8 +82,14 @@
     <default class="servo_small">
       <position kp="200" kv="12" forcerange="-15 15" inheritrange="1"/>
     </default>
+    <!-- The tool roll is continuous, so its target angle isn't limited either. -->
     <default class="servo_tool">
-      <position kp="100" kv="6" forcerange="-10 10" inheritrange="1"/>
+      <position kp="100" kv="6" forcerange="-10 10"/>
+    </default>
+
+    <!-- Wing deploy servo: holds the wing folded (0) or swings it out (-1.5708 rad). -->
+    <default class="wing_servo">
+      <position kp="300" kv="80" forcerange="-30 30" inheritrange="1"/>
     </default>
 
     <!-- Reaction-wheel motors: torque command (N·m), clamped to what a small-sat wheel can do. -->

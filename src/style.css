@@ -276,8 +276,13 @@ body {
   color: var(--warn);
 }
 
-/* The tool camera is rendered into this rectangle; the element itself is just the frame. */
+/*
+ * The tool camera is rendered into this rectangle; the element itself is just the frame. It lives in
+ * the right-hand column so that on phones it can stack under the panels; on wider screens it's pinned
+ * to the bottom-right corner instead.
+ */
 #toolcam {
+  order: 99;
   position: fixed;
   right: var(--edge);
   bottom: var(--edge);
@@ -329,6 +334,115 @@ body {
   font-size: 9.5px;
   letter-spacing: 0.04em;
   pointer-events: none;
+}
+
+/* ---- Tags pinned to things in the scene (panel numbers) */
+
+#labels {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: -22px 0 0 10px;
+  padding: 1px 5px;
+  border-left: 1px solid currentColor;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-shadow: 0 0 6px var(--bg);
+}
+
+.tag[data-tone='warn'] {
+  color: var(--warn);
+}
+
+.tag[hidden] {
+  display: none;
+}
+
+/* ---- End-of-run card */
+
+#endcard {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 4, 10, 0.4);
+}
+
+#endcard[hidden] {
+  display: none;
+}
+
+.end-card {
+  width: min(380px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 16px 20px 14px;
+  border: 1px solid var(--line-strong);
+  background: rgba(11, 10, 18, 0.88);
+  backdrop-filter: blur(8px);
+}
+
+.end-title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+}
+
+.end-summary {
+  margin: 4px 0 12px;
+  color: var(--muted);
+}
+
+.end-rows {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 3px 16px;
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.end-rows dt {
+  color: var(--muted);
+}
+
+.end-rows dd {
+  margin: 0;
+  text-align: right;
+}
+
+.end-score {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 10px;
+  color: var(--muted);
+  letter-spacing: 0.16em;
+  font-size: 10px;
+}
+
+.end-score strong {
+  color: var(--fg);
+  font-size: 26px;
+  font-weight: 300;
+  letter-spacing: 0.02em;
+}
+
+.end-foot {
+  margin-top: 10px;
+  color: var(--faint);
+  font-size: 10px;
 }
 
 /* ---- Help overlay */
@@ -464,10 +578,17 @@ body {
   }
 
   #toolcam {
-    top: calc(var(--edge) + 108px);
+    position: relative;
+    right: auto;
     bottom: auto;
-    width: 168px;
+    width: var(--panel-width);
     height: 105px;
+    box-sizing: border-box;
+  }
+
+  /* With a mission panel on top, the arm panel's readouts give way to the tool camera. */
+  #hud-right section:nth-of-type(2) {
+    display: none;
   }
 
   #perf {

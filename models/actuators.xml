@@ -9,9 +9,12 @@
     <position name="j6" joint="j6" class="servo_small"/>
     <position name="j7" joint="j7" class="servo_tool"/>
 
-    <!-- Reaction-wheel motors: ctrl is the motor torque (N·m). Idle until attitude hold (milestone 4). -->
+    <!-- Reaction-wheel motors: ctrl is the motor torque (N·m), set by the attitude hold. -->
     <motor name="rw_x" joint="rw_x" class="wheel_motor"/>
     <motor name="rw_y" joint="rw_y" class="wheel_motor"/>
     <motor name="rw_z" joint="rw_z" class="wheel_motor"/>
+
+    <!-- Wing deploy hinge: ctrl is the hinge angle (rad); 0 folded, -1.5708 deployed. -->
+    <position name="wing_deploy" joint="wing_hinge" class="wing_servo"/>
   </actuator>
 </mujoco>

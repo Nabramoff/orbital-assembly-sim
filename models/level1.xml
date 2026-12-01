@@ -1,0 +1,65 @@
+<!--
+  Level 1: assemble a solar wing. The servicer (see scene.xml for the parts) starts with four rigid
+  wing panels drifting and tumbling slowly nearby. Grab each with the arm, in order, and line its
+  bottom edge up with the slot: panel 1 on the root bracket, then each panel on top of the last. A
+  panel inside the latch envelope is drawn in and welded; once all four are on, the arm stows and
+  the hinge swings the wing out.
+
+  Files: level1.xml (this) · panels.xml · plus the servicer's servicer.xml, arm.xml, actuators.xml,
+  defaults.xml and materials.xml.
+-->
+<mujoco model="level1">
+  <compiler angle="radian" autolimits="true"/>
+
+  <!-- Same integrator and solver settings as scene.xml (they keep momentum conserved). -->
+  <option timestep="0.001" integrator="RK4" gravity="0 0 0" tolerance="1e-12">
+    <flag energy="enable"/>
+  </option>
+
+  <include file="materials.xml"/>
+  <include file="defaults.xml"/>
+
+  <worldbody>
+    <include file="servicer.xml"/>
+    <include file="panels.xml"/>
+  </worldbody>
+
+  <include file="actuators.xml"/>
+
+  <equality>
+    <!-- The end effector's grip on each panel: closed by the grapple at the pose it's actually in. -->
+    <weld name="grasp_seg1" body1="link7" body2="seg1" active="false" solref="0.005 1"/>
+    <weld name="grasp_seg2" body1="link7" body2="seg2" active="false" solref="0.005 1"/>
+    <weld name="grasp_seg3" body1="link7" body2="seg3" active="false" solref="0.005 1"/>
+    <weld name="grasp_seg4" body1="link7" body2="seg4" active="false" solref="0.005 1"/>
+    <!-- The wing's latches: panel 1 onto the root bracket, each later panel onto the one before. -->
+    <weld name="latch_seg1" body1="wing_root" body2="seg1" active="false" solref="0.005 1"/>
+    <weld name="latch_seg2" body1="seg1" body2="seg2" active="false" solref="0.005 1"/>
+    <weld name="latch_seg3" body1="seg2" body2="seg3" active="false" solref="0.005 1"/>
+    <weld name="latch_seg4" body1="seg3" body2="seg4" active="false" solref="0.005 1"/>
+  </equality>
+
+  <contact>
+    <!-- Latched neighbours sit edge to edge; their own contacts would only fight the weld. -->
+    <exclude body1="wing_root" body2="seg1"/>
+    <exclude body1="seg1" body2="seg2"/>
+    <exclude body1="seg2" body2="seg3"/>
+    <exclude body1="seg3" body2="seg4"/>
+  </contact>
+
+  <keyframe>
+    <!--
+      qpos: bus (7), wheels (3), arm j1..j7, wing hinge, then seg1..seg4 free joints (x y z, qw qx qy qz).
+      qvel: bus (6), wheels (3), arm (7), wing hinge, then each panel's drift (world, m/s) and tumble
+      (panel frame, rad/s): under half a millimetre per second, and a spin of about 1°/s about the
+      panel's axis of least inertia (the stable one; see panels.xml), which leans 3° off the pin axis
+      toward the pin's own mass, plus a slight wobble. The pins stay within ten degrees or so of where
+      they start pointing, however long the level takes.
+      ctrl: arm servo targets j1..j7, wheel torques, wing hinge angle.
+    -->
+    <key name="ready"
+         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   0   0.95 0.5 -0.05 0.9513 -0.04494 -0.1677 0.2549   0.9 -0.55 0 0.9317 0.04464 -0.1227 -0.3391   0.3 -1.05 0.25 0.7544 0.133 -0.1116 0.633   -0.45 -0.75 0.6 0.9577 -0.08169 0.1018 0.2566"
+         qvel="0 0 0 0 0 0   0 0 0   0 0 0 0 0 0 0   0   -0.0004 0.0003 0.0002 0.0006 0.0006224 0.01797   -0.0003 -0.0002 0.0002 -0.0005 -0.000352 -0.01498   0.0002 0.0003 -0.0002 0.0004 0.001636 0.01997   0.0001 -0.0002 0.0002 -0.0006 -0.001266 -0.01697"
+         ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0   0"/>
+  </keyframe>
+</mujoco>

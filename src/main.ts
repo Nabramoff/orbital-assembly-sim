@@ -7,6 +7,9 @@ import { add, measureMomentum, norm, sub, subtreeAngularMomentum, type Momentum,
 import { planSteps } from './sim/loop';
 import { Session } from './sim/session';
 import { CAPTURE_ENVELOPE, type Approach } from './sim/grapple';
+import { LEVEL1_WING } from './sim/level';
+import type { WingPhase } from './sim/wing';
+import type { MissionState } from './sim/mission';
 import { DEMOS } from './sim/demos';
 import { mat3ToQuat, qangle, readV3, vadd, vnorm, vscale, vsub, type V3 } from './math';
 import { DEFAULT_PROFILE } from './control/profile';
@@ -15,23 +18,60 @@ import { createView, mainCameraOnly } from './render/view';
 import { hardwareMaterials } from './render/materials';
 import { BodyMirror } from './render/bodies';
 import { boxGhost } from './render/ghost';
+import { SlotGhost, type SlotLevel } from './render/slotGhost';
 import { TargetGhost } from './render/target';
 import { ToolCam } from './render/toolCam';
-import { ApproachLine } from './render/approachLine';
+import { ApproachLine, type ApproachLevel } from './render/approachLine';
 import { Controls } from './ui/controls';
 import { KeyboardJog } from './ui/teleop';
-import { Help, Panel, Toast, fixed, missionTime, sci } from './ui/panels';
+import { EndCard } from './ui/endCard';
+import { ScreenLabels } from './ui/labels';
+import { Help, Panel, Toast, fixed, missionTime, sci, type Tone } from './ui/panels';
+
+/** `?scene=training`: the floating box from milestones 3 to 5, with the demo moves. Otherwise, Level 1. */
+const TRAINING = new URLSearchParams(window.location.search).get('scene') === 'training';
+
+const SCENE = TRAINING
+  ? {
+      file: 'scene.xml',
+      camera: [3.6, -3.9, 2.4] as const,
+      /** Offset from the system's centre of mass to the point the camera orbits: the arm's workspace. */
+      viewOffset: [0.45, 0.1, 0.1] as V3,
+      // The sun sits 18° above the local horizon, off to the camera's left, so the hardware is
+      // side-lit with long shadows and the day/night line shows near the far horizon.
+      sun: new THREE.Vector3(-0.36, -0.88, 0.31),
+    }
+  : {
+      file: 'level1.xml',
+      // From the front and the wing's side (+y), so the slots and every panel are in view.
+      camera: [3.5, 2.9, 2.3] as const,
+      viewOffset: [0.3, -0.1, 0.3] as V3,
+      // The same low sun, but from the wing's side, so the slots aren't in the bus's shadow.
+      sun: new THREE.Vector3(-0.36, 0.88, 0.31),
+    };
 
 /** At 1 kHz this is 50 ms of simulated time per frame; below ~20 fps the sim runs in slow motion. */
 const MAX_STEPS_PER_FRAME = 50;
-/** Offset from the system's centre of mass to the point the camera orbits: the arm's workspace. */
-const VIEW_OFFSET: V3 = [0.45, 0.1, 0.1];
 /** Jog speeds: normal and with Shift held (the motion profile caps the arm at the same speed). */
 const MOVE_SPEED = { normal: DEFAULT_PROFILE.speed, fine: DEFAULT_PROFILE.speed / 4 }; // m/s
 const TURN_SPEED = { normal: (20 * Math.PI) / 180, fine: (5 * Math.PI) / 180 }; // rad/s
 const DEG = 180 / Math.PI;
 
-const HELP = [
+const HELP: { title: string; keys: [string, string][] }[] = [
+  ...(TRAINING
+    ? []
+    : [
+        {
+          title: 'LEVEL 1 · SOLAR WING',
+          keys: [
+            ['goal', 'latch the four panels onto the wing, in order'],
+            ['grab', 'fly the tool down onto a panel’s pin, line up, G'],
+            ['latch', `its bottom edge within ${LEVEL1_WING.latch.distance * 100} cm and ${LEVEL1_WING.latch.angleDeg}° of the slot, under ${LEVEL1_WING.latch.speed * 100} cm/s`],
+            ['fail', 'bus over 10° off for 3 s, or a contact over 80 N'],
+            ['score', 'quicker, steadier, less wheel energy'],
+          ] as [string, string][],
+        },
+      ]),
   {
     title: 'ARM',
     keys: [
@@ -47,7 +87,7 @@ const HELP = [
     title: 'SPACECRAFT',
     keys: [
       ['H', 'attitude hold on or off'],
-      ['1  2', 'demo moves: sweep, loop'],
+      ...(TRAINING ? ([['1  2', 'demo moves: sweep, loop']] as [string, string][]) : []),
       ['X', 'x-ray: see the reaction wheels'],
       ['C', 'tool camera'],
       ['B · F', 'start-attitude outline · axes'],
@@ -56,35 +96,40 @@ const HELP = [
   {
     title: 'SIM',
     keys: [
+      ...(TRAINING ? [] : ([['M', 'mission or sandbox (restarts the level)']] as [string, string][])),
       ['Space', 'pause'],
-      ['R', 'reset'],
+      ['R', TRAINING ? 'reset' : 'restart'],
       ['drag · scroll', 'orbit the camera · zoom'],
     ],
   },
-] as const;
+];
+
+/** Minutes and seconds, e.g. 4:07. */
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 async function main(): Promise<void> {
   const status = document.getElementById('status')!;
   const mj = await loadMujoco(wasmUrl);
-  const model = loadModel(mj, modelFiles, 'scene.xml');
+  const model = loadModel(mj, modelFiles, SCENE.file);
   const data = new mj.MjData(model);
   const dt: number = model.opt.timestep;
-  const session = new Session(mj, model, data);
-  const { servicer, grapple } = session;
-  const fixtureSite = mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE.value, 'grapple');
+  const session = new Session(mj, model, data, TRAINING ? {} : { wing: LEVEL1_WING });
+  const { servicer, grapple, wing, mission } = session;
+  if (!wing) mission.mode = 'sandbox'; // the training scene has no mission to fail
+  /** What to call a grapple target: the wing's name for a panel, or the box. */
+  const targetLabel = (t: number) => wing?.order.find((o) => o.target === t)?.label ?? 'the box';
 
   // ---- Scene
   const view = createView(document.getElementById('app')!, {
-    cameraPosition: [3.6, -3.9, 2.4],
+    cameraPosition: [...SCENE.camera],
     sky: {
-      // A 400 km, ISS-like orbit, starting over the Gulf of Mexico. The sun sits 18° above the local
-      // horizon, off to the camera's left, so the hardware is side-lit with long shadows and the
-      // day/night line shows near the far horizon.
+      // A 400 km, ISS-like orbit, starting over the Gulf of Mexico.
       altitudeKm: 400,
       inclinationDeg: 51.6,
       startLatDeg: 25,
       startLonDeg: -85,
-      sunDirection: new THREE.Vector3(-0.36, -0.88, 0.31),
+      sunDirection: SCENE.sun,
       earthTexture: 'textures/earth_8k.jpg',
       starCatalog: 'stars.json',
     },
@@ -107,12 +152,24 @@ async function main(): Promise<void> {
   const wheelBusy = new THREE.Color(0xe8c27a).multiplyScalar(0.8);
   const wheelFull = new THREE.Color(0xff6a4d);
 
+  // Level 1 guides: a ghost of the next slot, a line from the held panel's edge to it, panel tags.
+  let slotGhost: SlotGhost | null = null;
+  const slotLine = new ApproachLine();
+  if (wing) {
+    const g = mj.mj_name2id(model, mj.mjtObj.mjOBJ_GEOM.value, LEVEL1_WING.slots[0].panel);
+    const size = model.geom_size;
+    slotGhost = new SlotGhost([size[3 * g], size[3 * g + 1], size[3 * g + 2]]);
+    view.scene.add(slotGhost.group, slotLine.line);
+  }
+  const labels = new ScreenLabels(document.getElementById('labels')!, view.camera);
+
   // ---- HUD
   const mast = {
     clock: document.getElementById('clock')!,
     sub: document.getElementById('subtitle')!,
   };
   const left = document.getElementById('hud-left')!;
+  const right = document.getElementById('hud-right')!;
   const attitudePanel = new Panel(left, 'ATTITUDE', [
     { key: 'error', label: 'error', big: true },
     { key: 'rate', label: 'rate' },
@@ -124,20 +181,37 @@ async function main(): Promise<void> {
     { key: 'wheels', label: 'wheels' },
     { key: 'drift', label: 'total drift' },
   ]);
-  const armPanel = new Panel(document.getElementById('hud-right')!, 'ARM', [
+  const missionPanel = wing
+    ? new Panel(right, 'SOLAR WING', [
+        { key: 'panels', label: 'panels on', big: true },
+        { key: 'next', label: 'next' },
+        { key: 'slot', label: 'slot' },
+        { key: 'time', label: 'time' },
+        { key: 'score', label: 'score' },
+      ])
+    : null;
+  const armPanel = new Panel(right, 'ARM', [
     { key: 'grapple', label: 'grapple', big: true },
-    { key: 'approach', label: 'approach' },
+    { key: 'approach', label: 'pin' },
     { key: 'tool', label: 'tool error' },
   ]);
   const perf = document.getElementById('perf')!;
   const toast = new Toast(document.getElementById('toast')!);
-  const help = new Help(document.getElementById('help')!, HELP as unknown as { title: string; keys: [string, string][] }[]);
+  const help = new Help(document.getElementById('help')!, HELP);
+  const endCard = new EndCard(document.getElementById('endcard')!);
 
   // ---- Actions
   let reference: Momentum;
   let paused = false;
   let xray = false;
   let showFrames = false;
+  // Level 1 events are noticed by comparing with the last frame.
+  let lastNext = 0;
+  let lastPhase: WingPhase = 'assembling';
+  let lastState: MissionState = 'running';
+
+  /** The level is over (complete or failed): the arm no longer takes orders. */
+  const runOver = () => !!wing && mission.state !== 'running';
 
   const reset = () => {
     session.reset();
@@ -147,23 +221,36 @@ async function main(): Promise<void> {
     const p = data.xpos;
     busGhost.position.set(p[3 * b], p[3 * b + 1], p[3 * b + 2]);
     busGhost.quaternion.set(q[4 * b + 1], q[4 * b + 2], q[4 * b + 3], q[4 * b]);
+    endCard.hide();
+    lastNext = 0;
+    lastPhase = 'assembling';
+    lastState = 'running';
   };
 
   /** Why a capture didn't start, in the player's terms. */
   const notReady = (a: Approach): string => {
     const e = CAPTURE_ENVELOPE;
-    if (a.distance > e.distance) return `Too far: ${fixed(a.distance * 100, 1)} cm (capture within ${e.distance * 100} cm)`;
-    if (a.angleDeg > e.angleDeg) return `Not lined up: ${fixed(a.angleDeg, 1)}° off the pin's axis (within ${e.angleDeg}°)`;
-    if (a.speed > e.speed) return `Closing too fast: ${fixed(a.speed * 100, 1)} cm/s (under ${e.speed * 100} cm/s)`;
-    return `Turning too fast relative to the pin: ${fixed(a.rateDeg, 1)}°/s (under ${e.rateDeg}°/s)`;
+    const what = wing ? `${capitalize(targetLabel(a.target))}: ` : '';
+    if (a.distance > e.distance) return `${what}too far, ${fixed(a.distance * 100, 1)} cm (capture within ${e.distance * 100} cm)`;
+    if (a.angleDeg > e.angleDeg) return `${what}not lined up, ${fixed(a.angleDeg, 1)}° off the pin's axis (within ${e.angleDeg}°)`;
+    if (a.speed > e.speed) return `${what}closing too fast, ${fixed(a.speed * 100, 1)} cm/s (under ${e.speed * 100} cm/s)`;
+    return `${what}turning too fast relative to the pin, ${fixed(a.rateDeg, 1)}°/s (under ${e.rateDeg}°/s)`;
   };
 
   const grab = () => {
+    if (runOver()) return;
+    if (session.stowed) {
+      toast.say('The arm is stowed for the deploy.');
+      return;
+    }
     const result = session.grab();
-    if (result === 'drawing') toast.say('Captured. Drawing the pin into the seat…', 'good');
+    if (result === 'drawing') toast.say(`Captured ${targetLabel(grapple.active)}. Drawing the pin into the seat…`, 'good');
     else if (result === 'released') toast.say('Released.');
-    else if (result === 'busy') toast.say('Still drawing in.');
-    else toast.say(notReady(grapple.approach(data)), 'warn');
+    else if (result === 'busy') toast.say(wing?.phase === 'seating' ? 'The latch has it: drawing the panel in.' : 'Still drawing in.');
+    else {
+      const a = grapple.approach(data);
+      toast.say(a ? notReady(a) : 'Nothing to grab.', 'warn');
+    }
   };
   const togglePause = () => {
     paused = !paused;
@@ -199,6 +286,19 @@ async function main(): Promise<void> {
     controls.setActive('gizmo', mode !== 'off');
     toast.say(mode === 'translate' ? 'Drag the arrows to move the target.' : mode === 'rotate' ? 'Drag the rings to turn the target.' : 'Drag handles hidden.', 'normal', 2500);
   };
+  const toggleMode = () => {
+    if (!wing) return;
+    mission.mode = mission.mode === 'mission' ? 'sandbox' : 'mission';
+    reset();
+    controls.setActive('sandbox', mission.mode === 'sandbox');
+    toast.say(
+      mission.mode === 'sandbox'
+        ? 'Sandbox: nothing fails and nothing is scored. M for a real mission.'
+        : 'Mission: keep the bus within 10° and don’t ram anything. Scored on time, steadiness and energy.',
+      'normal',
+      6000,
+    );
+  };
 
   const controls = new Controls(document.getElementById('controls')!, [
     { id: 'grab', label: 'Grab', title: 'Capture the pin, or let go (G)', onClick: grab },
@@ -206,28 +306,60 @@ async function main(): Promise<void> {
     { id: 'cam', label: 'Tool cam', title: 'End-effector camera (C)', onClick: toggleToolCam },
     { id: 'xray', label: 'X-ray', title: 'See through the bus to the reaction wheels (X)', onClick: toggleXray },
     { id: 'gizmo', label: 'Handles', title: 'Drag handles on the target: move, turn, or hidden (T)', onClick: toggleGizmo },
-    ...DEMOS.map((demo) => ({ id: demo.id, label: demo.label, title: demo.summary, onClick: () => session.play(demo.id) })),
+    ...(TRAINING ? DEMOS.map((demo) => ({ id: demo.id, label: demo.label, title: demo.summary, onClick: () => session.play(demo.id) })) : []),
+    ...(wing ? [{ id: 'sandbox', label: 'Sandbox', title: 'Sandbox: no fail conditions, unscored. Restarts the level (M)', onClick: toggleMode }] : []),
     { id: 'pause', label: 'Pause', title: 'Pause or resume (Space)', onClick: togglePause },
-    { id: 'reset', label: 'Reset', title: 'Back to the start (R)', onClick: reset },
+    { id: 'reset', label: TRAINING ? 'Reset' : 'Restart', title: 'Back to the start (R)', onClick: reset },
     { id: 'help', label: '?', title: 'Controls (?)', onClick: () => help.toggle() },
   ]);
   controls.setActive('cam', true);
   controls.setActive('hold', true);
 
   reset();
-  toast.say('Fly the tool to the pin on the floating box until the line turns green, then press G.  ? for controls.', 'normal', 12000);
+  toast.say(
+    TRAINING
+      ? 'Fly the tool to the pin on the floating box until the line turns green, then press G.  ? for controls.'
+      : 'Latch the four drifting panels onto the wing, in order. Fly the tool down onto panel 1’s pin and press G, then slide its bottom edge onto the glowing slot.  ? for controls.',
+    'normal',
+    14000,
+  );
+
+  /** How the run went, over the scene. */
+  const showEnd = () => {
+    if (!wing) return;
+    const st = mission.stats;
+    const complete = mission.state === 'complete';
+    const scored = mission.mode === 'mission';
+    endCard.show({
+      title: complete ? 'WING DEPLOYED' : 'MISSION FAILED',
+      tone: complete ? 'good' : 'alarm',
+      summary: complete ? `All ${wing.count} panels latched, and the wing swung out.` : `${mission.failure}.`,
+      rows: [
+        ['time', clock(st.time)],
+        ['panels on', `${wing.next} of ${wing.count}`],
+        ['attitude error, rms · peak', `${fixed(st.rmsAttitudeDeg, 2)}° · ${fixed(st.peakAttitudeDeg, 1)}°`],
+        ['actuator energy', `${Math.round(st.energy).toLocaleString('en-US')} J`],
+        ['fullest wheel', `${Math.round(st.peakWheel * 100)}%`],
+        ['hardest contact', st.hardestContact > 0.5 ? `${Math.round(st.hardestContact)} N` : 'none'],
+      ],
+      score: !scored ? { label: 'SANDBOX', value: 'unscored' } : complete ? { label: 'SCORE', value: mission.score().toLocaleString('en-US') } : { label: 'SCORE', value: '—' },
+      foot: 'R to fly again · M for mission or sandbox · click outside to look around',
+    });
+  };
 
   window.addEventListener('keydown', (event) => {
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
-    const demo = DEMOS[Number(event.key) - 1];
+    const demo = TRAINING ? DEMOS[Number(event.key) - 1] : undefined;
     if (event.key === '?') help.toggle();
     else if (event.key === 'Escape' && help.open) help.toggle(false);
+    else if (event.key === 'Escape' && endCard.open) endCard.hide();
     else if (demo) session.play(demo.id);
     else if (event.code === 'KeyG') grab();
     else if (event.code === 'KeyH') toggleHold();
     else if (event.code === 'KeyX') toggleXray();
     else if (event.code === 'KeyC') toggleToolCam();
     else if (event.code === 'KeyT') toggleGizmo();
+    else if (event.code === 'KeyM' && wing) toggleMode();
     else if (event.code === 'Space') togglePause();
     else if (event.code === 'KeyR') reset();
     else if (event.code === 'KeyB') busGhost.visible = !busGhost.visible;
@@ -250,6 +382,10 @@ async function main(): Promise<void> {
 
   /** Turns held keys into a jog: translation along the camera's axes, rotation about the tool's. */
   const updateJog = () => {
+    if (runOver()) {
+      session.jog = { linear: [0, 0, 0], angular: [0, 0, 0] };
+      return;
+    }
     const fine = keys.fine;
     const [right, up, forward] = keys.move;
     const e = basis.extractRotation(view.camera.matrixWorld).elements; // columns: right, up, back
@@ -261,14 +397,58 @@ async function main(): Promise<void> {
       angular: vscale(keys.turn, fine ? TURN_SPEED.fine : TURN_SPEED.normal),
     };
     if ((keys.active || target.dragged) && session.script) session.cancelScript();
-    if (target.dragged) session.target = target.dragged;
+    if (target.dragged && session.armFree) session.target = target.dragged;
+  };
+
+  /** Level 1: toasts for latches and the deploy, and the end card when the run is over. */
+  const noticeEvents = () => {
+    if (!wing) return;
+    if (wing.next > lastNext) {
+      const done = wing.order[wing.next - 1].label;
+      toast.say(
+        wing.next < wing.count
+          ? `${capitalize(done)} latched: ${wing.next} of ${wing.count}. Next, ${wing.order[wing.next].label}.`
+          : `All ${wing.count} panels on. The arm stows itself, then the wing deploys.`,
+        'good',
+        7000,
+      );
+    }
+    lastNext = wing.next;
+    if (wing.phase !== lastPhase) {
+      if (wing.phase === 'seating') toast.say('Lined up: the latch is drawing the panel in…', 'good');
+      else if (wing.phase === 'deploying') toast.say('Arm stowed. Deploying the wing…', 'good', 8000);
+      lastPhase = wing.phase;
+    }
+    if (mission.state !== lastState) {
+      lastState = mission.state;
+      if (mission.state !== 'running') showEnd();
+    }
+  };
+
+  /** The mission panel's "next" line: what the player should be doing now. */
+  const nextStep = (): [string, Tone] => {
+    if (!wing) return ['', 'normal'];
+    if (mission.state === 'failed') return ['—', 'muted'];
+    if (wing.phase === 'seating') return ['latching', 'good'];
+    if (wing.phase === 'stowing') return ['stowing arm', 'normal'];
+    if (wing.phase === 'deploying') return [`deploying ${Math.round(wing.deployProgress(data.time) * 100)}%`, 'normal'];
+    if (wing.phase === 'deployed') return ['done', 'good'];
+    if (grapple.state === 'drawing') return ['drawing in', 'good'];
+    if (grapple.state === 'latched') return wing.holdingNext() ? ['to the slot', 'warn'] : ['let go (G)', 'warn'];
+    return [`grab ${wing.order[wing.next].label}`, 'normal'];
   };
 
   const updateHud = (momentum: Momentum, approach: Approach | null, toolPos: V3) => {
     const att = session.attitude;
     const wheels = att.wheels;
     mast.clock.textContent = missionTime(data.time);
-    mast.sub.textContent = paused ? 'PAUSED' : session.script ? `DEMO · ${session.script.demo.label.toUpperCase()}` : 'M5 · VISUAL PASS';
+    mast.sub.textContent = paused
+      ? 'PAUSED'
+      : TRAINING
+        ? session.script
+          ? `DEMO · ${session.script.label.toUpperCase()}`
+          : 'TRAINING · FLOATING BOX'
+        : `LEVEL 1 · ${mission.mode === 'mission' ? 'MISSION' : 'SANDBOX'}`;
 
     const error = vnorm(att.error(data)) * DEG;
     attitudePanel.setBadge(att.enabled ? 'HOLD' : 'FREE', att.enabled ? 'good' : 'warn');
@@ -292,20 +472,76 @@ async function main(): Promise<void> {
     momentumPanel.set('drift', sci(drift), drift < 1e-5 ? 'muted' : 'warn');
     momentumPanel.setBadge('CONSERVED', drift < 1e-5 ? 'muted' : 'warn');
 
-    armPanel.setBadge(session.script ? `${Math.round(session.script.run.progress(data.time) * 100)}%` : grapple.state === 'drawing' ? 'AUTO' : 'TELEOP', 'muted');
+    if (missionPanel && wing) {
+      const st = mission.stats;
+      const countdown = mission.mode === 'mission' ? mission.abortCountdown : null;
+      const [badge, badgeTone]: [string, Tone] =
+        mission.state === 'complete'
+          ? ['COMPLETE', 'good']
+          : mission.state === 'failed'
+            ? ['FAILED', 'alarm']
+            : countdown !== null
+              ? [`ABORT ${fixed(countdown, 1)} S`, 'alarm']
+              : mission.mode === 'mission'
+                ? ['MISSION', 'good']
+                : ['SANDBOX', 'muted'];
+      missionPanel.setBadge(badge, badgeTone);
+      missionPanel.set('panels', `${wing.next} of ${wing.count}`, wing.next === wing.count ? 'good' : 'normal');
+      missionPanel.set('next', ...nextStep());
+      const a = wing.alignment(data);
+      missionPanel.set('slot', a ? `${fixed(a.distance * 100, 1)} cm · ${fixed(a.angleDeg, 0)}°` : '—', wing.phase === 'seating' || a?.ready ? 'good' : a ? 'warn' : 'muted');
+      missionPanel.set('time', clock(st.time));
+      const scored = mission.mode === 'mission' && mission.state !== 'failed';
+      missionPanel.set('score', scored ? mission.score().toLocaleString('en-US') : mission.mode === 'mission' ? '—' : 'unscored', scored ? 'normal' : 'muted');
+    }
+
+    armPanel.setBadge(
+      session.stowed
+        ? 'STOWED'
+        : session.script
+          ? `${Math.round(session.script.run.progress(data.time) * 100)}%`
+          : grapple.state === 'drawing' || wing?.phase === 'seating'
+            ? 'AUTO'
+            : 'TELEOP',
+      'muted',
+    );
     if (grapple.state === 'latched') armPanel.set('grapple', 'LATCHED', 'good');
     else if (grapple.state === 'drawing') armPanel.set('grapple', 'DRAWING IN', 'good');
-    else armPanel.set('grapple', approach!.ready ? 'READY' : 'OPEN', approach!.ready ? 'good' : 'normal');
-    armPanel.set('approach', approach ? `${fixed(approach.distance * 100, 1)} cm · ${fixed(approach.angleDeg, 0)}°` : '—', approach?.ready ? 'good' : 'normal');
+    else armPanel.set('grapple', approach?.ready ? 'READY' : 'OPEN', approach?.ready ? 'good' : 'normal');
+    const held = grapple.state !== 'open' ? targetLabel(grapple.active) : '';
+    const near = approach ? `${fixed(approach.distance * 100, approach.distance < 0.1 ? 1 : 0)} cm · ${fixed(approach.angleDeg, 0)}°` : '—';
+    armPanel.set('approach', held ? `holding ${held}` : wing && approach ? `${targetLabel(approach.target)} · ${near}` : near, approach?.ready ? 'good' : 'normal');
     const toolQuat = mat3ToQuat(data.site_xmat, 9 * servicer.toolSite);
     armPanel.set(
       'tool',
-      session.script ? '—' : `${fixed(vnorm(vsub(session.target.pos, toolPos)) * 1000, 0)} mm · ${fixed(qangle(session.target.quat, toolQuat) * DEG, 1)}°`,
+      session.script || session.stowed ? '—' : `${fixed(vnorm(vsub(session.target.pos, toolPos)) * 1000, 0)} mm · ${fixed(qangle(session.target.quat, toolQuat) * DEG, 1)}°`,
     );
 
     perf.textContent = `${Math.round(1 / dt)} Hz · ${fixed(paused ? 0 : realtime, 2)}× real time · ${fixed(physicsMs, 1)} ms/frame`;
-    for (const demo of DEMOS) controls.setActive(demo.id, session.script?.demo.id === demo.id);
+    for (const demo of TRAINING ? DEMOS : []) controls.setActive(demo.id, session.script?.id === demo.id);
     controls.setActive('grab', grapple.state !== 'open');
+  };
+
+  /** Level 1's guides: the next slot's ghost, the line from the held panel's edge to it, panel tags. */
+  const updateGuides = () => {
+    labels.begin();
+    if (wing && slotGhost) {
+      const a = wing.alignment(data);
+      const seating = wing.phase === 'seating';
+      const slotLevel: SlotLevel = seating || a?.ready ? 'ready' : a && a.distance < 0.3 ? 'near' : 'waiting';
+      slotGhost.update(wing.slotPose(data)?.panel ?? null, slotLevel, performance.now() / 1000);
+      const points = wing.holdingNext() ? wing.slotPoints(data) : null;
+      const lineLevel: ApproachLevel | null = !points || !a ? null : seating || a.ready ? 'ready' : a.distance < 0.15 ? 'near' : 'far';
+      slotLine.update(points?.edge ?? [0, 0, 0], points?.slot ?? [0, 0, 0], lineLevel);
+      wing.order.forEach((o, k) => {
+        const held = grapple.state !== 'open' && grapple.active === o.target;
+        if (k < wing.next || held) return;
+        const pin = readV3(data.site_xpos, 3 * grapple.targets[o.target].fixture);
+        const next = k === wing.next && wing.phase === 'assembling';
+        labels.show(o.label, next ? `${o.label} · next` : o.label, pin, next ? 'warn' : 'normal');
+      });
+    }
+    labels.end();
   };
 
   const frame = (now: number) => {
@@ -321,17 +557,19 @@ async function main(): Promise<void> {
       physicsMs += (performance.now() - t0 - physicsMs) * 0.1;
       if (elapsed > 0) realtime += ((plan.steps * dt) / elapsed - realtime) * 0.05;
     }
+    noticeEvents();
 
     // Fresh positions and velocities for rendering and readouts.
     const momentum = measureMomentum(mj, model, data);
     bodies.sync(data);
     target.show(session.target);
     const toolPos = readV3(data.site_xpos, 3 * servicer.toolSite);
-    const approach = grapple.state === 'open' ? grapple.approach(data) : null;
+    const approach = grapple.state === 'open' && !session.stowed ? grapple.approach(data) : null;
+    const approachLevel: ApproachLevel | null = !approach ? null : approach.ready ? 'ready' : approach.distance < 0.15 ? 'near' : 'far';
     approachLine.update(
       toolPos,
-      readV3(data.site_xpos, 3 * fixtureSite),
-      grapple.state === 'latched' ? null : grapple.state === 'drawing' || approach?.ready ? 'ready' : approach!.distance < 0.15 ? 'near' : 'far',
+      approach ? readV3(data.site_xpos, 3 * grapple.targets[approach.target].fixture) : toolPos,
+      grapple.state === 'drawing' ? 'ready' : approachLevel,
     );
 
     // Wheels glow as they spin up toward their speed limit (visible in x-ray).
@@ -342,9 +580,11 @@ async function main(): Promise<void> {
     // Follow the system's centre of mass: with no external forces it never accelerates, so the
     // camera is an inertial observer and the bus's own motion stays visible.
     const com = data.subtree_com;
-    view.follow(focus.set(com[0] + VIEW_OFFSET[0], com[1] + VIEW_OFFSET[1], com[2] + VIEW_OFFSET[2]));
+    const o = SCENE.viewOffset;
+    view.follow(focus.set(com[0] + o[0], com[1] + o[1], com[2] + o[2]));
     view.sky.setTime(data.time);
     view.render();
+    updateGuides();
     if (toolCam.enabled) {
       toolCam.update();
       view.renderInset(toolCam.camera, toolCamFrame);
