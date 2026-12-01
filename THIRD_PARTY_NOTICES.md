@@ -1,6 +1,6 @@
 # Third-party notices
 
-This project uses, or includes code adapted from, the following. Their licences apply to those parts.
+This project is under the MIT License ([`LICENSE`](LICENSE)). It also uses, or includes code adapted from, the following, and their licences apply to those parts.
 
 ## mjorbit
 
@@ -11,7 +11,7 @@ This project uses, or includes code adapted from, the following. Their licences 
 
 https://github.com/johnzhang3/mjorbit · Apache License 2.0, [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt)
 
-Adapted from it, by translation to TypeScript:
+Adapted from it, by translation to TypeScript. The adapted code stays under the Apache License 2.0, not this project's MIT License:
 
 | Here | From mjorbit | Changes |
 | --- | --- | --- |

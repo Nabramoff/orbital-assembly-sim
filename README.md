@@ -186,3 +186,7 @@ tests/         Node tests against the same WASM build (fixtures/ holds test-only
 - [mjorbit](https://github.com/johnzhang3/mjorbit) (Apache-2.0) is the modelling reference for the spacecraft, reaction wheels and orbital terms. The orbital terms in [`src/sim/orbit.ts`](src/sim/orbit.ts) are translated from its `gravity.cc`, `propagator.cc`, `lvlh.cc` and `coupling_passive.cc`. The reaction-wheel limits (torque clamp, and no torque past the speed limit) follow its wheel model in `coupling_passive.cc`.
 
 Licences and notices for all of these, and what was changed in the parts adapted from mjorbit, are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+## Licence
+
+MIT: see [`LICENSE`](LICENSE). The exceptions are the parts adapted from mjorbit, which stay under its Apache License 2.0: the orbital code in [`src/sim/orbit.ts`](src/sim/orbit.ts), and the reaction-wheel limits in [`src/control/attitude.ts`](src/control/attitude.ts). [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) has the details, along with the licences of everything else the project uses.

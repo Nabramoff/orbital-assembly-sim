@@ -1,6 +1,7 @@
 {
   "name": "orbital-assembly-sim",
   "private": true,
+  "license": "MIT",
   "version": "0.1.0",
   "description": "Browser zero-g robotics sim: a free-floating servicer with a 7-joint arm assembling structures in orbit. MuJoCo (WASM) physics, Three.js rendering.",
   "type": "module",
