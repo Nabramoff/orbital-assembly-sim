@@ -37,7 +37,7 @@ export function createView(
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.setClearColor(BACKGROUND, 1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // hard sunlight: crisp shadow edges
   renderer.autoClear = false; // two passes per frame: the sky, then the spacecraft over it
@@ -58,16 +58,18 @@ export function createView(
   controls.minDistance = 1.2;
   controls.maxDistance = 40;
 
-  // Hard sun with a tight shadow box that travels with the focus; blue earthshine from below; and
-  // almost no ambient, so shadows stay deep.
+  // Hard sun with a tight shadow box that travels with the focus; blue earthshine from below; a soft
+  // fill from the viewer's side, as a crew's floodlight would give, so the faces you're looking at
+  // read even in the bus's shadow; and a little ambient. Shadows stay dark, but not black.
   const sun = new THREE.DirectionalLight(0xfff3e4, 3.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -SHADOW_EXTENT, right: SHADOW_EXTENT, top: SHADOW_EXTENT, bottom: -SHADOW_EXTENT, near: 0.5, far: 16 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
-  const earthshine = new THREE.DirectionalLight(0x7da2e6, 0.55);
-  scene.add(sun, sun.target, earthshine, earthshine.target, new THREE.AmbientLight(0x20263a, 0.25));
+  const earthshine = new THREE.DirectionalLight(0x7da2e6, 0.8);
+  const fill = new THREE.DirectionalLight(0xe6ebff, 0.55);
+  scene.add(sun, sun.target, earthshine, earthshine.target, fill, fill.target, new THREE.AmbientLight(0x2a3048, 0.55));
 
   // Reflections for the metal and foil: the sky itself (Earth below, sun, stars), prefiltered. In
   // orbit the Earth goes round, so they're rebuilt every few degrees it moves.
@@ -80,7 +82,7 @@ export function createView(
     sky.camera.updateMatrixWorld();
     environment = pmrem.fromScene(sky.scene, 0.02, 1, 2e6);
     scene.environment = environment.texture;
-    scene.environmentIntensity = 0.8;
+    scene.environmentIntensity = 1.1;
     previous?.dispose();
   };
   buildEnvironment();
@@ -96,6 +98,7 @@ export function createView(
   window.addEventListener('resize', resize);
 
   const delta = new THREE.Vector3();
+  const facing = new THREE.Vector3();
   const place = (focus: THREE.Vector3) => {
     sun.target.position.copy(focus);
     sun.position.copy(focus).addScaledVector(sky.sunDirection, 7);
@@ -105,6 +108,9 @@ export function createView(
   place(controls.target);
 
   const draw = (cam: THREE.PerspectiveCamera) => {
+    // The fill shines from whichever camera is drawing, toward what it looks at.
+    fill.position.copy(cam.position);
+    fill.target.position.copy(cam.position).add(cam.getWorldDirection(facing));
     sky.sync(cam);
     renderer.clear();
     renderer.render(sky.scene, sky.camera);
