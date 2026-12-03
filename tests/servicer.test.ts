@@ -58,9 +58,8 @@ function runDemo(id: string) {
 
 describe('servicer model', () => {
   it('is a 150 kg bus with a 16.5 kg seven-joint arm and three wheels, plus a free payload, in zero-g at 1 kHz with RK4', () => {
-    // qpos: bus 7 + wheels 3 + arm 7 + wing hinge 1 + payload 7; qvel: 6 + 3 + 7 + 1 + 6;
-    // actuators: 7 arm servos + 3 wheels + the wing hinge servo
-    expect([model.nq, model.nv, model.nu]).toEqual([25, 23, 11]);
+    // qpos: bus 7 + wheels 3 + arm 7 + payload 7; qvel: 6 + 3 + 7 + 6; actuators: 7 arm servos + 3 wheels
+    expect([model.nq, model.nv, model.nu]).toEqual([24, 22, 10]);
     const payload = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY.value, 'payload');
     expect(model.body_mass[payload]).toBeCloseTo(6.35, 9);
     expect(model.body_mass[sv.bus]).toBe(150);

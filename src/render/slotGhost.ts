@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import type { Pose } from '../sim/wing';
+import type { Pose } from '../sim/assembly';
 
 const COLORS = { waiting: 0x5ce1ff, near: 0xe8c27a, ready: 0x7ee0a1 } as const;
 export type SlotLevel = keyof typeof COLORS;
 
 /**
- * A see-through panel, with its outline, where the next panel goes in the wing. Coloured by how the
- * held panel lines up: waiting (not holding it), near, or ready to latch.
+ * A see-through panel, with its outline, exactly where the next panel sits once latched in its bay.
+ * Coloured by how the held panel lines up: waiting (not holding it), near, or ready to latch.
  */
 export class SlotGhost {
   readonly group = new THREE.Group();

@@ -12,6 +12,7 @@
   --alarm: #ff7a5c;
   --mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
   --panel-width: 236px;
+  --views-width: 568px;
   --edge: 16px;
 }
 
@@ -215,14 +216,14 @@ body {
   font-size: 10px;
 }
 
-/* ---- Toast, buttons, tool camera, perf line */
+/* ---- Dock: the latest message over the keys */
 
-/* Bottom-left dock: the latest message sits above the buttons, however many rows they wrap to. */
+/* Bottom-left, up to the camera insets: the latest message sits above the keys, however they wrap. */
 #dock {
   position: fixed;
   left: var(--edge);
   bottom: var(--edge);
-  right: calc(var(--edge) + 336px);
+  right: calc(var(--edge) + var(--views-width) + 12px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -244,85 +245,465 @@ body {
   display: none;
 }
 
-#controls {
+/* ---- Key caps: the keyboard, drawn. They light while held, and they're buttons too. */
+
+.keycaps {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-items: flex-end;
+  gap: 8px 12px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-#controls button {
-  padding: 7px 11px;
+.kc-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 8px 5px;
   border: 1px solid var(--line);
   background: var(--panel);
-  backdrop-filter: blur(6px);
+  backdrop-filter: blur(8px);
+}
+
+.kc-grid {
+  display: grid;
+  gap: 4px;
+}
+
+.kc-row {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.kc-title {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+.kc-cap {
+  --cap: 36px;
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--cap);
+  height: var(--cap);
+  box-sizing: border-box;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 3px;
+  border-radius: 5px;
+  background: rgba(32, 30, 46, 0.9);
   color: var(--fg);
-  font: 10.5px/1 var(--mono);
-  letter-spacing: 0.12em;
+  line-height: 1;
+  transition:
+    background 0.08s,
+    border-color 0.08s,
+    transform 0.08s,
+    color 0.08s;
+}
+
+.kc-cap b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.kc-cap i {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 7.5px;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.kc-cap.wide {
+  padding: 0 9px;
+}
+
+.kc-cap.wide b {
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+}
+
+.kc-cap.holdable {
+  cursor: pointer;
+  touch-action: none;
+}
+
+.kc-cap.down {
+  border-color: var(--warn);
+  border-bottom-width: 1px;
+  background: rgba(232, 194, 122, 0.3);
+  color: #fff3dc;
+  transform: translateY(2px);
+}
+
+.kc-cap.down i {
+  color: var(--warn);
+}
+
+/* A switch that's on: a green light in the corner. */
+.kc-cap.on::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 6px var(--good);
+}
+
+.kc-cap.disabled {
+  opacity: 0.4;
+}
+
+.kc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 600px;
+}
+
+.kc-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px 3px 3px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  backdrop-filter: blur(8px);
+  color: var(--fg);
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+button.kc-action {
   cursor: pointer;
 }
 
-#controls button:hover {
+button.kc-action:hover {
   border-color: var(--line-strong);
 }
 
-#controls button:focus-visible {
+button.kc-action:focus-visible {
   outline: 1px solid var(--warn);
   outline-offset: 2px;
 }
 
-#controls button.active {
+.kc-action .kc-cap {
+  --cap: 26px;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+.kc-action .kc-cap b {
+  font-size: 11px;
+}
+
+.kc-action .kc-cap.wide b {
+  font-size: 9px;
+}
+
+.kc-action .kc-cap.down {
+  border-bottom-width: 1px;
+  transform: translateY(1px);
+}
+
+.kc-text {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.kc-action:has(.kc-cap.on) .kc-text {
+  color: var(--fg);
+}
+
+/* Big caps, in the menu. */
+.keycaps.large {
+  gap: 12px 16px;
+}
+
+.keycaps.large .kc-cluster {
+  padding: 10px 12px 7px;
+}
+
+.keycaps.large .kc-cap {
+  --cap: 46px;
+  border-radius: 6px;
+}
+
+.keycaps.large .kc-cap b {
+  font-size: 16px;
+}
+
+.keycaps.large .kc-cap i {
+  font-size: 9px;
+}
+
+.keycaps.large .kc-title {
+  font-size: 10px;
+}
+
+.keycaps.large .kc-actions {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 7px;
+  max-width: none;
+}
+
+.keycaps.large .kc-action {
+  padding: 4px 10px 4px 4px;
+  font-size: 10.5px;
+}
+
+.keycaps.large .kc-action .kc-cap {
+  --cap: 30px;
+}
+
+/* ---- Coach card and alert, top centre */
+
+#top {
+  position: fixed;
+  top: var(--edge);
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: min(540px, calc(100vw - 2 * var(--panel-width) - 4 * var(--edge) - 16px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+#top > * {
+  pointer-events: auto;
+}
+
+#coach {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 14px 0;
+  border: 1px solid var(--line-strong);
+  background: rgba(11, 10, 18, 0.8);
+  backdrop-filter: blur(10px);
+}
+
+#coach[data-tone] {
+  color: var(--fg);
+}
+
+#coach[hidden],
+#alert[hidden] {
+  display: none;
+}
+
+.coach-kicker {
+  color: var(--warn);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+}
+
+.coach-title {
+  margin-top: 3px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+#coach[data-tone='good'] .coach-title {
+  color: var(--good);
+}
+
+.coach-body {
+  margin-top: 5px;
+  color: #bdb9cb;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.coach-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.coach-keys kbd {
+  display: inline-block;
+  min-width: 20px;
+  box-sizing: border-box;
+  padding: 3px 5px 2px;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: rgba(32, 30, 46, 0.95);
+  color: var(--fg);
+  font: 600 10.5px/1 var(--mono);
+  text-align: center;
+}
+
+.coach-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.coach-actions button {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: 10px/1 var(--mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.coach-actions button:hover {
+  border-color: var(--line-strong);
+  color: var(--fg);
+}
+
+.coach-actions button.primary {
   border-color: var(--warn);
   color: var(--warn);
 }
 
+.coach-actions button.primary:hover {
+  background: rgba(232, 194, 122, 0.12);
+}
+
+.coach-progress {
+  height: 2px;
+  margin: 10px -14px 0;
+  background: var(--line);
+}
+
+.coach-progress i {
+  display: block;
+  height: 100%;
+  background: var(--warn);
+  transition: width 0.3s ease;
+}
+
+.coach-progress i[hidden] {
+  display: none;
+}
+
+#alert {
+  padding: 6px 14px;
+  border: 1px solid currentColor;
+  background: rgba(11, 10, 18, 0.85);
+  backdrop-filter: blur(8px);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+#alert[data-tone='alarm'] {
+  animation: alarm-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes alarm-pulse {
+  50% {
+    background: rgba(255, 122, 92, 0.2);
+  }
+}
+
+/* ---- Camera insets, bottom right: the side view and the boresight */
+
 /*
- * The tool camera is rendered into this rectangle; the element itself is just the frame. It lives in
- * the right-hand column so that on phones it can stack under the panels; on wider screens it's pinned
- * to the bottom-right corner instead.
+ * The cameras are rendered into these rectangles; the elements are just the frames. They live in the
+ * right-hand column so that on phones the boresight can stack under the panels; on wider screens
+ * they're pinned to the bottom-right corner instead.
  */
-#toolcam {
+#views {
   order: 99;
   position: fixed;
   right: var(--edge);
   bottom: var(--edge);
-  width: 320px;
-  height: 200px;
-  border: 1px solid var(--line-strong);
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
   pointer-events: none;
 }
 
-#toolcam[hidden] {
+#views[hidden],
+.inset[hidden] {
   display: none;
 }
 
-#toolcam span {
+.inset {
+  position: relative;
+  border: 1px solid var(--line-strong);
+}
+
+#boresight {
+  width: 320px;
+  height: 200px;
+}
+
+#sidecam {
+  width: 240px;
+  height: 150px;
+}
+
+.inset-label {
   position: absolute;
   top: 6px;
   left: 8px;
-  font-size: 9.5px;
-  letter-spacing: 0.18em;
   color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-shadow: 0 0 4px var(--bg);
 }
 
-#toolcam::before,
-#toolcam::after {
+/* The boresight's crosshair: dead centre is exactly where the tool's axis points. */
+#boresight::before,
+#boresight::after {
   content: '';
   position: absolute;
   left: 50%;
   top: 50%;
-  background: rgba(220, 217, 228, 0.35);
+  background: rgba(220, 217, 228, 0.45);
 }
 
-#toolcam::before {
-  width: 22px;
+#boresight::before {
+  width: 26px;
   height: 1px;
   transform: translate(-50%, -50%);
 }
 
-#toolcam::after {
+#boresight::after {
   width: 1px;
-  height: 22px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+}
+
+.reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(126, 224, 161, 0.55);
+  border-radius: 50%;
   transform: translate(-50%, -50%);
 }
 
@@ -334,6 +715,117 @@ body {
   font-size: 9.5px;
   letter-spacing: 0.04em;
   pointer-events: none;
+}
+
+/* ---- ALIGN scope */
+
+.panel.align[hidden] {
+  display: none;
+}
+
+.scope {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 4px 0 2px;
+  overflow: visible;
+}
+
+.scope-ring {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 0.012;
+}
+
+.scope-zone {
+  fill: rgba(126, 224, 161, 0.08);
+  stroke: rgba(126, 224, 161, 0.5);
+  stroke-width: 0.01;
+  stroke-dasharray: 0.03 0.025;
+}
+
+.scope-cross {
+  stroke: var(--line);
+  stroke-width: 0.008;
+}
+
+.scope-dot {
+  fill: var(--warn);
+}
+
+.scope-diamond {
+  fill: none;
+  stroke: #9fb4ff;
+  stroke-width: 0.03;
+}
+
+.scope-roll {
+  stroke: #9fb4ff;
+  stroke-width: 0.035;
+  stroke-linecap: round;
+}
+
+.scope-rollmark {
+  fill: var(--muted);
+}
+
+.scope-track {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 0.01;
+}
+
+.scope-fill {
+  fill: rgba(220, 217, 228, 0.45);
+}
+
+.scope-fill[data-tone='good'] {
+  fill: var(--good);
+}
+
+.scope-text {
+  fill: var(--muted);
+  font-size: 0.13px;
+  text-anchor: middle;
+}
+
+.align[data-ready='true'] .scope-dot {
+  fill: var(--good);
+}
+
+.align[data-ready='true'] .scope-diamond,
+.align[data-ready='true'] .scope-roll {
+  stroke: var(--good);
+}
+
+.scope-legend {
+  color: var(--faint);
+  font-size: 9.5px;
+  text-align: center;
+}
+
+.scope-legend .dot {
+  color: var(--warn);
+}
+
+.scope-legend .diamond {
+  color: #9fb4ff;
+}
+
+.scope-checks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px 10px;
+  margin-top: 5px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* Short screens: the ALIGN scope says what the arm panel would, so it takes its place. */
+@media (max-height: 860px) {
+  #hud-right.aligning .arm-panel {
+    display: none;
+  }
 }
 
 /* ---- Tags pinned to things in the scene (panel numbers) */
@@ -496,11 +988,173 @@ body {
   font-size: 10px;
 }
 
+/* ---- The menu: what this is, the controls, the missions */
+
+#intro {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* never wider than the screen, whatever's inside */
+  place-items: center;
+  box-sizing: border-box;
+  padding: 16px;
+  overflow-y: auto;
+  background: rgba(5, 4, 10, 0.6);
+  backdrop-filter: blur(3px);
+}
+
+#intro[hidden] {
+  display: none;
+}
+
+.intro-card {
+  width: min(840px, 100%);
+  box-sizing: border-box;
+  padding: 22px 26px 18px;
+  border: 1px solid var(--line-strong);
+  background: rgba(11, 10, 18, 0.93);
+}
+
+.intro-title {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+}
+
+.intro-pitch {
+  max-width: 640px;
+  margin-top: 6px;
+  color: #bdb9cb;
+  font-size: 12.5px;
+}
+
+.intro-section {
+  margin-top: 18px;
+}
+
+.intro-label {
+  margin-bottom: 8px;
+  color: var(--warn);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+}
+
+.intro-note {
+  max-width: 700px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.intro-missions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.intro-mission {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  background: rgba(32, 30, 46, 0.5);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+}
+
+button.intro-mission {
+  cursor: pointer;
+}
+
+button.intro-mission:hover,
+button.intro-mission:focus-visible {
+  border-color: var(--warn);
+  background: rgba(232, 194, 122, 0.08);
+  outline: none;
+}
+
+.intro-mission:first-child {
+  border-color: rgba(232, 194, 122, 0.45);
+}
+
+.intro-mission.soon {
+  opacity: 0.55;
+}
+
+.intro-mission-tag {
+  color: var(--warn);
+  font-size: 9.5px;
+  letter-spacing: 0.18em;
+}
+
+.intro-mission.soon .intro-mission-tag {
+  color: var(--muted);
+}
+
+.intro-mission-title {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.intro-mission-summary {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.intro-go {
+  flex: none;
+  color: var(--warn);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.intro-mission.soon .intro-go {
+  color: var(--faint);
+}
+
+.intro-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.intro-skip {
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  background: transparent;
+  color: var(--fg);
+  font: 10.5px/1 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.intro-skip:hover {
+  border-color: var(--fg);
+}
+
+.intro-hint {
+  color: var(--faint);
+  font-size: 10.5px;
+}
+
 /* ---- Loading / errors */
 
 #status {
   position: fixed;
   inset: 0;
+  z-index: 10;
   display: grid;
   place-items: center;
   padding: 24px;
@@ -534,6 +1188,15 @@ body {
   #perf {
     display: none;
   }
+
+  /* Bigger caps for fingers. */
+  .kc-cap {
+    --cap: 42px;
+  }
+
+  .kc-action .kc-cap {
+    --cap: 32px;
+  }
 }
 
 @media (max-width: 720px) {
@@ -566,6 +1229,73 @@ body {
     right: var(--edge);
   }
 
+  /* The coach spans the top, and the HUD moves down under it (--top-h is the coach and alert's
+     height, kept by main.ts). While it's up, the right column keeps only the ALIGN scope and the
+     tool camera, and the attitude panel gives way, so the arm stays in view. */
+  #top {
+    left: var(--edge);
+    right: var(--edge);
+    width: auto;
+    transform: none;
+  }
+
+  #hud-left {
+    top: calc(var(--edge) + max(50px, var(--top-h, 0px)));
+  }
+
+  #hud-right {
+    top: calc(var(--edge) + var(--top-h, 0px));
+  }
+
+  body.coach-up #hud-left,
+  body.coach-up #hud-right > .panel:not(.align) {
+    display: none;
+  }
+
+  .coach-body {
+    font-size: 10.5px;
+  }
+
+  .kc-actions {
+    max-width: 100%;
+  }
+
+  .intro-card {
+    padding: 16px 14px 14px;
+  }
+
+  .intro-missions {
+    grid-template-columns: 1fr;
+  }
+
+  /* The menu's keys: both clusters on one row, the actions in two columns that wrap their text. */
+  .keycaps.large {
+    gap: 10px;
+  }
+
+  .keycaps.large .kc-cluster {
+    padding: 8px 8px 6px;
+  }
+
+  .keycaps.large .kc-cap {
+    --cap: 38px;
+  }
+
+  .keycaps.large .kc-actions {
+    flex: 1 1 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .keycaps.large .kc-text {
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .scope-legend,
+  .scope-checks {
+    display: none;
+  }
+
   /* Phones: the clock without the title, the tool camera under the arm panel, tighter values. */
   .mast-title,
   .bar-text {
@@ -577,17 +1307,29 @@ body {
     white-space: nowrap;
   }
 
-  #toolcam {
-    position: relative;
-    right: auto;
-    bottom: auto;
+  #views {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  #boresight {
     width: var(--panel-width);
     height: 105px;
     box-sizing: border-box;
   }
 
-  /* With a mission panel on top, the arm panel's readouts give way to the tool camera. */
-  #hud-right section:nth-of-type(2) {
+  #sidecam {
+    display: none;
+  }
+
+  .reticle {
+    width: 26px;
+    height: 26px;
+  }
+
+  /* The arm panel's readouts give way to the boresight and the ALIGN scope. */
+  .arm-panel {
     display: none;
   }
 

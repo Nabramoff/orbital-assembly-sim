@@ -7,9 +7,7 @@
     -->
     <inertial pos="0 0 0" mass="150" diaginertia="14.5 15.5 11.5"/>
     <geom name="bus" class="bus" type="box" size="0.4 0.4 0.5"/>
-    <!-- Body-mounted solar panels on both sides, a radiator on the back, a white top deck. -->
-    <geom class="visual" type="box" pos="0 0.404 -0.02" size="0.35 0.004 0.43" material="solar_cells"/>
-    <geom class="visual" type="box" pos="0 -0.404 -0.02" size="0.35 0.004 0.43" material="solar_cells"/>
+    <!-- A radiator on the back, a white top deck. -->
     <geom class="visual" type="box" pos="-0.404 0 -0.03" size="0.004 0.32 0.4" material="paint_white"/>
     <geom class="visual" type="box" pos="0 0 0.503" size="0.37 0.37 0.003" material="paint_white"/>
     <!-- Two star trackers on the back top edge, looking up and away from the arm. -->
@@ -18,11 +16,79 @@
     <!-- Earth-facing antenna dish and its feed on the bottom deck. -->
     <geom class="visual" type="cylinder" fromto="0.12 0 -0.5 0.12 0 -0.52" size="0.2" material="paint_white"/>
     <geom class="visual" type="cylinder" fromto="0.12 0 -0.52 0.12 0 -0.66" size="0.012" material="anodized_dark"/>
-    <!-- Thruster nozzles at the bottom corners. -->
-    <geom class="visual" type="cylinder" fromto="0.34 0.34 -0.5 0.34 0.34 -0.54" size="0.025" material="black"/>
-    <geom class="visual" type="cylinder" fromto="0.34 -0.34 -0.5 0.34 -0.34 -0.54" size="0.025" material="black"/>
-    <geom class="visual" type="cylinder" fromto="-0.34 0.34 -0.5 -0.34 0.34 -0.54" size="0.025" material="black"/>
-    <geom class="visual" type="cylinder" fromto="-0.34 -0.34 -0.5 -0.34 -0.34 -0.54" size="0.025" material="black"/>
+
+    <!--
+      Solar-panel bays, one on each side (+y and -y), empty: the panels are what Level 1 installs.
+      Each bay is drawn in its own frame (x across the bay, y out of the side, z up): the bare plate a
+      panel covers, a white frame round it, a latch fitting at each corner, and the power connector.
+      "bay1" / "bay2" mark where an installed panel's centre sits, in the panel's own axes, 5 mm off
+      the side.
+    -->
+    <frame name="bay1_frame" pos="0 0.4 -0.08">
+      <geom class="bay_plate" pos="0 0.0015 0"/>
+      <geom class="bay_rail" pos="0.322 0.005 0" size="0.012 0.005 0.397"/>
+      <geom class="bay_rail" pos="-0.322 0.005 0" size="0.012 0.005 0.397"/>
+      <geom class="bay_rail" pos="0 0.005 0.397" size="0.334 0.005 0.012"/>
+      <geom class="bay_rail" pos="0 0.005 -0.397" size="0.334 0.005 0.012"/>
+      <geom class="bay_fitting" pos="0.322 0.012 0.397"/>
+      <geom class="bay_fitting" pos="-0.322 0.012 0.397"/>
+      <geom class="bay_fitting" pos="0.322 0.012 -0.397"/>
+      <geom class="bay_fitting" pos="-0.322 0.012 -0.397"/>
+      <geom class="bay_connector" pos="0 0.007 -0.2"/>
+      <site name="bay1" pos="0 0.0175 0" size="0.01"/>
+    </frame>
+    <frame name="bay2_frame" pos="0 -0.4 -0.08" euler="0 0 3.14159265">
+      <geom class="bay_plate" pos="0 0.0015 0"/>
+      <geom class="bay_rail" pos="0.322 0.005 0" size="0.012 0.005 0.397"/>
+      <geom class="bay_rail" pos="-0.322 0.005 0" size="0.012 0.005 0.397"/>
+      <geom class="bay_rail" pos="0 0.005 0.397" size="0.334 0.005 0.012"/>
+      <geom class="bay_rail" pos="0 0.005 -0.397" size="0.334 0.005 0.012"/>
+      <geom class="bay_fitting" pos="0.322 0.012 0.397"/>
+      <geom class="bay_fitting" pos="-0.322 0.012 0.397"/>
+      <geom class="bay_fitting" pos="0.322 0.012 -0.397"/>
+      <geom class="bay_fitting" pos="-0.322 0.012 -0.397"/>
+      <geom class="bay_connector" pos="0 0.007 -0.2"/>
+      <site name="bay2" pos="0 0.0175 0" size="0.01"/>
+    </frame>
+
+    <!--
+      Reaction control: four thruster pods on the bus's vertical edges, low down, each with four 1 N
+      nozzles. A pod's frame has x pointing out from the corner, y along the bus's turn (anticlockwise
+      seen from above) and z up; its nozzles point along +y, -y, +z and -z. Fired in matching sets,
+      the pods make pure torques about any axis (see src/control/rcs.ts, which reads these sites).
+    -->
+    <frame pos="0.415 0.415 -0.38" euler="0 0 0.78539816">
+      <geom class="rcs_pod"/>
+      <geom class="rcs_nozzle" fromto="0 0.028 0 0 0.05 0"/>
+      <geom class="rcs_nozzle" fromto="0 -0.028 0 0 -0.05 0"/>
+      <geom class="rcs_nozzle" fromto="0 0 0.032 0 0 0.054"/>
+      <geom class="rcs_nozzle" fromto="0 0 -0.032 0 0 -0.054"/>
+      <site name="rcs_1" size="0.006"/>
+    </frame>
+    <frame pos="-0.415 0.415 -0.38" euler="0 0 2.35619449">
+      <geom class="rcs_pod"/>
+      <geom class="rcs_nozzle" fromto="0 0.028 0 0 0.05 0"/>
+      <geom class="rcs_nozzle" fromto="0 -0.028 0 0 -0.05 0"/>
+      <geom class="rcs_nozzle" fromto="0 0 0.032 0 0 0.054"/>
+      <geom class="rcs_nozzle" fromto="0 0 -0.032 0 0 -0.054"/>
+      <site name="rcs_2" size="0.006"/>
+    </frame>
+    <frame pos="-0.415 -0.415 -0.38" euler="0 0 3.92699082">
+      <geom class="rcs_pod"/>
+      <geom class="rcs_nozzle" fromto="0 0.028 0 0 0.05 0"/>
+      <geom class="rcs_nozzle" fromto="0 -0.028 0 0 -0.05 0"/>
+      <geom class="rcs_nozzle" fromto="0 0 0.032 0 0 0.054"/>
+      <geom class="rcs_nozzle" fromto="0 0 -0.032 0 0 -0.054"/>
+      <site name="rcs_3" size="0.006"/>
+    </frame>
+    <frame pos="0.415 -0.415 -0.38" euler="0 0 5.49778714">
+      <geom class="rcs_pod"/>
+      <geom class="rcs_nozzle" fromto="0 0.028 0 0 0.05 0"/>
+      <geom class="rcs_nozzle" fromto="0 -0.028 0 0 -0.05 0"/>
+      <geom class="rcs_nozzle" fromto="0 0 0.032 0 0 0.054"/>
+      <geom class="rcs_nozzle" fromto="0 0 -0.032 0 0 -0.054"/>
+      <site name="rcs_4" size="0.006"/>
+    </frame>
 
     <!--
       Three orthogonal reaction wheels. Rotor: 0.8 kg, 0.0064 kg·m² about its spin axis, so at
@@ -49,20 +115,6 @@
     <body name="arm_base" pos="0.1 0 0.5">
       <geom name="arm_mount" class="housing" fromto="0 0 0 0 0 0.1" size="0.085" mass="2"/>
       <include file="arm.xml"/>
-    </body>
-
-    <!--
-      Solar-wing mount at the bottom of the +y side: a root bracket on a hinge about x. The wing is
-      assembled folded, standing up along this side where the arm reaches every slot, then the hinge
-      swings it out 90° (wing_deploy ctrl -1.5708). "slot1" is where the first panel's bottom edge
-      latches. Two struts tie the hinge line to the bus.
-    -->
-    <geom class="visual" type="box" pos="-0.19 0.4175 -0.52" size="0.02 0.0175 0.015" material="anodized_dark"/>
-    <geom class="visual" type="box" pos="0.19 0.4175 -0.52" size="0.02 0.0175 0.015" material="anodized_dark"/>
-    <body name="wing_root" pos="0 0.455 -0.52">
-      <joint name="wing_hinge" class="wing_hinge" axis="1 0 0" range="-1.75 0.1"/>
-      <geom name="wing_root" class="housing" type="box" size="0.23 0.02 0.02" mass="1"/>
-      <site name="slot1" pos="0 0 0.0225" size="0.01"/>
     </body>
   </body>
 </mujoco>

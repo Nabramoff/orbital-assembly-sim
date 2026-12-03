@@ -7,10 +7,10 @@
   Files (edit any of them by hand; the dev server reloads on save):
     materials.xml  surface finishes (gold and silver insulation foil, solar cells, paint...)
     defaults.xml   joint friction, damping, rotor inertia, servo gains and torque limits
-    servicer.xml   the bus, its reaction wheels and the arm mount
+    servicer.xml   the bus, its reaction wheels, RCS thruster pods, panel bays and the arm mount
     arm.xml        the 7-joint arm and its latching end effector
     payload.xml    a free-floating payload with a grapple fixture
-    actuators.xml  arm servos and wheel motors
+    actuators.xml  arm servos and wheel motors (the RCS thrusters push through xfrc_applied)
 
   Units are SI (m, kg, s, N·m). The world z axis points "up", away from Earth.
 -->
@@ -48,11 +48,11 @@
 
   <keyframe>
     <!--
-      qpos order: bus free joint (x y z, qw qx qy qz), wheels rw_x rw_y rw_z, arm j1..j7, wing
-                  hinge, payload free joint (x y z, qw qx qy qz).
-      qvel order: bus (vx vy vz in world, wx wy wz in the bus frame), wheels, arm, wing hinge,
-                  payload (same layout as the bus).
-      ctrl order: arm servo targets j1..j7 (rad), wheel torques rw_x rw_y rw_z (N·m), wing hinge (rad).
+      qpos order: bus free joint (x y z, qw qx qy qz), wheels rw_x rw_y rw_z, arm j1..j7, payload
+                  free joint (x y z, qw qx qy qz).
+      qvel order: bus (vx vy vz in world, wx wy wz in the bus frame), wheels, arm, payload (same
+                  layout as the bus).
+      ctrl order: arm servo targets j1..j7 (rad), wheel torques rw_x rw_y rw_z (N·m).
       Adding or removing a joint shifts these vectors, so update them together.
     -->
     <!--
@@ -60,13 +60,13 @@
       in front, drifting a millimetre or two per second and turning slowly about its grapple pin.
     -->
     <key name="ready"
-         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   0   1.05 0.2 0.05 1 0 0 0"
-         qvel="0 0 0 0 0 0   0 0 0   0 0 0 0 0 0 0   0   -0.001 0.0015 0 0 0 0.01"
-         ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0   0"/>
+         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   1.05 0.2 0.05 1 0 0 0"
+         qvel="0 0 0 0 0 0   0 0 0   0 0 0 0 0 0 0   -0.001 0.0015 0 0 0 0.01"
+         ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0"/>
     <!-- Same pose with the bus tumbling slowly and the wheels spinning: a harder conservation test. -->
     <key name="tumble"
-         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   0   1.05 0.2 0.05 1 0 0 0"
-         qvel="0 0 0 0.01 -0.02 0.015   50 -80 30   0 0 0 0 0 0 0   0   -0.001 0.0015 0 0 0 0.01"
-         ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0   0"/>
+         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   1.05 0.2 0.05 1 0 0 0"
+         qvel="0 0 0 0.01 -0.02 0.015   50 -80 30   0 0 0 0 0 0 0   -0.001 0.0015 0 0 0 0.01"
+         ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0"/>
   </keyframe>
 </mujoco>

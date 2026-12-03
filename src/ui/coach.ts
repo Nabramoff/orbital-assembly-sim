@@ -1,0 +1,106 @@
+import type { Tone } from './panels';
+
+export interface CoachAction {
+  label: string;
+  primary?: boolean;
+  onClick(): void;
+}
+
+export interface CoachContent {
+  /** Small line over the title: "DEMO · 3 OF 15", "LESSON 2 OF 7", "YOUR TURN". */
+  kicker: string;
+  title: string;
+  body?: string;
+  /** The keys for it, written like "W A S D · Q E" or "Shift + W"; single letters and key names become caps. */
+  keys?: string;
+  tone?: Tone;
+  actions?: readonly CoachAction[];
+  /** 0..1, drawn as a thin bar along the bottom. */
+  progress?: number;
+}
+
+const KEY_NAMES = new Set(['Shift', 'Space', 'Esc', 'Tab', '⌫', '?', '+']);
+
+/** The card at the top of the screen that says what's happening and what to do next. */
+export class Coach {
+  private shown = '';
+  private readonly bar: HTMLElement;
+
+  constructor(private readonly node: HTMLElement) {
+    this.bar = document.createElement('i');
+  }
+
+  get visible(): boolean {
+    return !this.node.hidden;
+  }
+
+  show(content: CoachContent): void {
+    // Rebuild only when something changed, so buttons don't lose hover or focus every frame.
+    const key = JSON.stringify({ ...content, actions: content.actions?.map((a) => [a.label, a.primary]), progress: undefined });
+    if (key !== this.shown) {
+      this.shown = key;
+      this.node.replaceChildren(...this.build(content));
+      this.node.dataset.tone = content.tone ?? 'normal';
+    }
+    this.bar.hidden = content.progress === undefined;
+    if (content.progress !== undefined) this.bar.style.width = `${Math.round(Math.min(1, Math.max(0, content.progress)) * 100)}%`;
+    this.node.hidden = false;
+  }
+
+  hide(): void {
+    this.node.hidden = true;
+    this.shown = '';
+  }
+
+  private build(c: CoachContent): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const kicker = document.createElement('div');
+    kicker.className = 'coach-kicker';
+    kicker.textContent = c.kicker;
+    const title = document.createElement('div');
+    title.className = 'coach-title';
+    title.textContent = c.title;
+    out.push(kicker, title);
+    if (c.body) {
+      const body = document.createElement('div');
+      body.className = 'coach-body';
+      body.textContent = c.body;
+      out.push(body);
+    }
+    if (c.keys) out.push(keyLine(c.keys));
+    if (c.actions?.length) {
+      const row = document.createElement('div');
+      row.className = 'coach-actions';
+      for (const a of c.actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = a.primary ? 'primary' : '';
+        button.textContent = a.label;
+        button.addEventListener('click', () => {
+          button.blur();
+          a.onClick();
+        });
+        row.append(button);
+      }
+      out.push(row);
+    }
+    const track = document.createElement('div');
+    track.className = 'coach-progress';
+    track.append(this.bar);
+    out.push(track);
+    return out;
+  }
+}
+
+/** "W A S D · Q E" as little key caps, words in between as plain text. */
+export function keyLine(keys: string): HTMLElement {
+  const line = document.createElement('div');
+  line.className = 'coach-keys';
+  for (const token of keys.split(/\s+/).filter(Boolean)) {
+    const isKey = /^[A-Z0-9]$/.test(token) || KEY_NAMES.has(token);
+    const node = document.createElement(isKey && token !== '+' ? 'kbd' : 'span');
+    node.textContent = token === '·' ? ' · ' : token;
+    line.append(node);
+  }
+  return line;
+}

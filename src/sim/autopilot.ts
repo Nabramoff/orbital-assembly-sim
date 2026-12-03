@@ -1,0 +1,319 @@
+import type { Pose, Session } from './session';
+import { mat3ToQuat, qangle, qconj, qlog, qmul, qrotate, qslerp, readV3, vadd, vnorm, vscale, vsub, type Quat, type V3 } from '../math';
+
+/**
+ * One step of a scripted operator's work: what a person at the controls would be doing, and how to
+ * tell it's done. Move legs slide the tool target toward `goal` at `speed`, turning it at `turnRate`,
+ * the way a held key would; the arm follows the target as it does for the player.
+ */
+export interface Leg {
+  /** What's happening, in the player's terms ("Turn the tool to line up with the pin"). */
+  caption: string;
+  /** The controls a person would use for it, as a hint ("W A S D · Q E"). */
+  keys: string;
+  /** Why it's done this way, for the guided demo. */
+  note?: string;
+  /** Where the tool should end up; re-read every update, so it can follow something that drifts. */
+  goal?: () => Pose;
+  /** Top speed of the target (m/s) and its turn rate (rad/s). */
+  speed?: number;
+  turnRate?: number;
+  /** Done when this returns true; move legs default to "the tool has reached the goal". */
+  done?: () => boolean;
+  /** Runs every update while the leg is active (say, pressing grab once the approach is good). */
+  act?: () => void;
+  /** Also wait, at the end, for the bus to settle and the tool to catch up with its target. */
+  settle?: boolean;
+  /** Give up after this long (s). */
+  timeout?: number;
+}
+
+/** The tool target's velocity: linear in the world frame (m/s), angular about the tool's own axes (rad/s). */
+export interface Motion {
+  linear: V3;
+  angular: V3;
+}
+
+export type AutopilotState = 'running' | 'done' | 'failed';
+
+const DEG = Math.PI / 180;
+
+/**
+ * Flies the arm through a list of legs, through the same tool target the player steers. Set it as
+ * the session's `pilot` and it runs once per control update. The guided demo in the app and the
+ * tests both use it, so the demo the player watches is the one the tests prove works.
+ */
+export class Autopilot {
+  state: AutopilotState = 'running';
+  /** Index of the current leg. */
+  index = 0;
+  failure: string | null = null;
+  /** How the target is moving right now: which keys a player would be holding. */
+  motion: Motion = { linear: [0, 0, 0], angular: [0, 0, 0] };
+  /** When the current leg started (sim time, s). */
+  legStart = 0;
+  private from: Pose;
+  private lastTarget: Pose;
+  private lastTime: number;
+  private entered = false;
+
+  constructor(
+    private readonly session: Session,
+    readonly legs: Leg[],
+  ) {
+    this.from = session.target;
+    this.lastTarget = session.target;
+    this.lastTime = session.data.time;
+  }
+
+  get leg(): Leg | null {
+    return this.legs[this.index] ?? null;
+  }
+
+  /** One control update. Needs current kinematics (the session's control update has just refreshed them). */
+  update(): void {
+    if (this.state !== 'running') return;
+    const s = this.session;
+    const now = s.data.time;
+    if (s.mission.state === 'failed') return this.fail(s.mission.failure ?? 'mission failed');
+    const leg = this.legs[this.index];
+    if (!leg) {
+      this.state = 'done';
+      this.motion = { linear: [0, 0, 0], angular: [0, 0, 0] };
+      return;
+    }
+    if (!this.entered) {
+      this.entered = true;
+      this.legStart = now;
+      this.from = s.target;
+    }
+    const elapsed = now - this.legStart;
+    if (elapsed > (leg.timeout ?? 90)) return this.fail(`${leg.caption}: timed out`);
+    // A leg whose job is done (say, the latch has closed) ends before its goal is asked for again.
+    if (leg.done?.() && !leg.settle) return this.advance();
+
+    const goal = leg.goal?.();
+    if (goal && s.armFree) {
+      const gap = vsub(goal.pos, this.from.pos);
+      const length = vnorm(gap);
+      const f = length > 1e-9 ? Math.min(1, ((leg.speed ?? 0.06) * elapsed) / length) : 1;
+      const angle = qangle(this.from.quat, goal.quat);
+      const g = angle > 1e-9 ? Math.min(1, ((leg.turnRate ?? 12 * DEG) * elapsed) / angle) : 1;
+      s.target = { pos: vadd(this.from.pos, vscale(gap, f)), quat: qslerp(this.from.quat, goal.quat, g) };
+    }
+    leg.act?.();
+    this.measureMotion(now);
+
+    const finished = leg.done ? leg.done() : goal ? this.reached(goal) : true;
+    if (finished && (!leg.settle || this.settled(elapsed))) this.advance();
+  }
+
+  private advance(): void {
+    this.index++;
+    this.entered = false;
+  }
+
+  private fail(reason: string): void {
+    this.state = 'failed';
+    this.failure = reason;
+    this.motion = { linear: [0, 0, 0], angular: [0, 0, 0] };
+  }
+
+  /** The tool within 1 cm and 2° of the goal. */
+  private reached(goal: Pose): boolean {
+    const tool = toolPose(this.session);
+    return vnorm(vsub(tool.pos, goal.pos)) < 0.01 && qangle(tool.quat, goal.quat) < 2 * DEG;
+  }
+
+  /** Bus back within half a degree, and the tool on its target. */
+  private settled(elapsed: number): boolean {
+    const s = this.session;
+    const tool = toolPose(s);
+    return elapsed > 0.5 && vnorm(s.attitude.error(s.data)) < 0.5 * DEG && vnorm(vsub(tool.pos, s.target.pos)) < 0.005;
+  }
+
+  private measureMotion(now: number): void {
+    const dt = now - this.lastTime;
+    if (dt < 0.05) return;
+    const t = this.session.target;
+    this.motion = {
+      linear: vscale(vsub(t.pos, this.lastTarget.pos), 1 / dt),
+      angular: vscale(qlog(qmul(qconj(this.lastTarget.quat), t.quat)), 1 / dt),
+    };
+    this.lastTarget = { pos: [...t.pos], quat: [...t.quat] };
+    this.lastTime = now;
+  }
+}
+
+/** A site's pose in the world. Needs current kinematics. */
+export function sitePose(session: Session, site: number): Pose {
+  const { data } = session;
+  return { pos: readV3(data.site_xpos, 3 * site), quat: mat3ToQuat(data.site_xmat, 9 * site) };
+}
+
+/** The tool's pose in the world. Needs current kinematics. */
+export function toolPose(session: Session): Pose {
+  return sitePose(session, session.servicer.toolSite);
+}
+
+/** Points the tool passes, on the way to a panel's pin and while carrying the panel to its bay. */
+export interface PanelRoute {
+  approachVia: V3[];
+  carryVia: V3[];
+}
+
+/** How far from the pin the tool lines up before closing in (m), and how fast it closes in (m/s). */
+const LINE_UP = 0.25;
+const CLOSING_SPEED = 0.02;
+
+/**
+ * The legs for putting panel `k` of the session's assembly into its bay: fly over its pin, turn the
+ * tool to the pin, close in and grab, lift it clear, turn it to face out as its bay wants, carry it to
+ * a point out from the bay, push it in until the latch takes it, back off, and take the arm home to
+ * its ready pose, so the next panel starts from there. Distances are in metres; speeds are a careful
+ * operator's.
+ *
+ * Level 1's panels both float off the front of the bus and need no route: panel 1 goes into bay 1 on
+ * the right (+y) side, panel 2 into bay 2 on the left. (The IK only follows the tool; it doesn't plan
+ * round the bus or its own joint limits. Going home between panels resets the arm's posture, which
+ * otherwise depends on the way it came.)
+ */
+export function panelLegs(session: Session, k: number, route: PanelRoute = { approachVia: [], carryVia: [] }): Leg[] {
+  const assembly = session.assembly!;
+  const grapple = session.grapple;
+  const slot = assembly.order[k];
+  const target = grapple.targets[slot.target];
+  const key: Quat = target.key ?? [0, 1, 0, 0];
+  const label = slot.label;
+  const toolSite = session.servicer.toolSite;
+  /** The tool lined up on the pin, `standoff` metres out along its axis, at the keyed roll. */
+  const onPin = (standoff: number) => (): Pose => {
+    const p = sitePose(session, target.fixture);
+    return { pos: vadd(p.pos, vscale(qrotate(p.quat, [0, 0, 1]), standoff)), quat: qmul(p.quat, key) };
+  };
+  const held = () => grapple.state === 'latched' && grapple.heldBody === slot.panel;
+  /** The tool pose that would put the held panel in its bay, `out` metres out along the bay's normal and `up` metres up. */
+  const seat = (out: number, up = 0) => (): Pose => {
+    if (!held()) return session.target; // in its bay already (or let go of): stay put
+    const pose = assembly.seatTarget(session.data, toolSite);
+    const normal = qrotate(sitePose(session, slot.baySite).quat, [0, 1, 0]);
+    return { pos: vadd(vadd(pose.pos, vscale(normal, out)), [0, 0, up]), quat: pose.quat };
+  };
+  /** Somewhere `by` metres from where the target is when the leg starts, fixed from then on. */
+  const from = (by: (start: Pose) => V3) => {
+    let goal: Pose | null = null;
+    return (): Pose => (goal ??= { pos: vadd(session.target.pos, by(session.target)), quat: session.target.quat });
+  };
+  const legs: Leg[] = [];
+
+  // Over the pin, the tool kept pointing as it is: move first, then turn.
+  for (const via of route.approachVia) {
+    legs.push({ caption: `Swing the arm round toward ${label}`, keys: 'W A S D · Q E', note: 'Round the bus, not through it: the arm goes exactly where the target goes.', goal: () => ({ pos: via, quat: session.target.quat }) });
+  }
+  legs.push({
+    caption: `Move the tool over ${label}'s grapple pin`,
+    keys: 'W A S D · Q E',
+    note: 'Move first, turn later: big turns are best made clear of everything. Stop 25 cm out.',
+    goal: () => ({ pos: onPin(LINE_UP)().pos, quat: session.target.quat }),
+    done: () => vnorm(vsub(toolPose(session).pos, onPin(LINE_UP)().pos)) < 0.02,
+  });
+  legs.push({
+    caption: 'Turn the tool to point straight down the pin',
+    keys: 'I K · J L · U O',
+    note: 'The ALIGN scope’s diamond shows which way to turn: steer it into the middle.',
+    goal: onPin(LINE_UP),
+    turnRate: 10 * DEG,
+  });
+  legs.push({
+    caption: 'Hold still while the wheels steady the bus',
+    keys: '',
+    note: 'Every arm move shoves the bus a little. The reaction wheels push it back; a moment’s wait keeps the approach clean.',
+    goal: onPin(LINE_UP),
+    done: () => true,
+    settle: true,
+    timeout: 30,
+  });
+  let standoff = LINE_UP;
+  let closing = -1;
+  legs.push({
+    caption: 'Close in slowly along the pin, until every ALIGN check is green',
+    keys: 'F · Shift + W',
+    note: 'Slower than 3 cm/s, straight down the pin’s axis. In tool steering (F), W goes straight along the tool.',
+    goal: () => {
+      if (closing < 0) closing = session.data.time;
+      standoff = Math.max(0, LINE_UP - CLOSING_SPEED * (session.data.time - closing));
+      return onPin(standoff)();
+    },
+    speed: 0.2,
+    turnRate: 30 * DEG,
+    act: () => {
+      const a = grapple.state === 'open' ? grapple.approach(session.data) : null;
+      if (a?.ready && a.target === slot.target) session.grab();
+    },
+    done: () => grapple.state !== 'open',
+    timeout: 40,
+  });
+  legs.push({
+    caption: 'Grab: the latch draws the pin in and locks it',
+    keys: 'Space',
+    note: 'Within 4 cm, 12° and 3 cm/s, Space closes the latch. It turns the tool to the pin’s key and draws it in.',
+    done: held,
+    timeout: 20,
+  });
+
+  // Lift it clear, turn it to face out the way its bay wants, carry it round, line it up.
+  legs.push({ caption: `Lift ${label} clear`, keys: 'E', note: 'Up and away before turning anything: a panel is 60 cm wide.', goal: from(() => [0, 0, 0.22]) });
+  legs.push({
+    caption: `Turn ${label} to face out, the way ${slot.bay} wants it`,
+    keys: 'U O',
+    note: 'The panel has to meet its bay square on. Turn it out here, where there’s room.',
+    goal: () => ({ pos: session.target.pos, quat: seat(0)().quat }),
+    turnRate: 10 * DEG,
+  });
+  for (const via of route.carryVia) {
+    legs.push({ caption: `Carry it toward ${slot.bay}`, keys: 'W A S D · Q E', goal: () => ({ pos: via, quat: seat(0)().quat }) });
+  }
+  legs.push({
+    caption: `Carry it round to ${slot.bay}`,
+    keys: 'W A S D · Q E',
+    note: 'Swinging 3 kg about makes the bus wobble: watch the attitude error. The wheels take it out.',
+    goal: seat(0.25, 0.05),
+  });
+  legs.push({
+    caption: `Line it up square with ${slot.bay}`,
+    keys: 'W A S D · Q E',
+    note: '20 cm out, square to the bay, and still. The glowing ghost is exactly where it goes.',
+    goal: seat(0.2),
+    settle: true,
+  });
+  legs.push({
+    caption: 'Push it in slowly: inside the latch envelope, the latch pulls it home',
+    keys: 'Shift + W A S D',
+    note: 'Under 3 cm/s. Within 5 cm and 10° of the ghost, the latch takes over and draws it home.',
+    goal: seat(-0.01),
+    speed: CLOSING_SPEED,
+    done: () => assembly.next > k,
+    timeout: 60,
+  });
+
+  // The latch let go of the grip: off the pin along the tool's axis, then away from the side.
+  legs.push({
+    caption: 'Latched! Back the tool off the pin',
+    keys: 'F · S',
+    note: 'The bay’s latch holds the panel now, so the grip has let go. Off the pin along the tool’s axis first.',
+    goal: from((start) => vscale(qrotate(start.quat, [0, 0, 1]), -0.12)),
+  });
+  legs.push({ caption: `Back away from ${slot.bay}`, keys: 'W A S D', note: 'Clear of the panel before swinging anywhere.', goal: from(() => vscale(qrotate(sitePose(session, slot.baySite).quat, [0, 1, 0]), 0.3)) });
+
+  // Up clear of the top deck, then home.
+  const home = session.home;
+  legs.push({ caption: 'Raise the arm clear of the bus', keys: 'E', note: 'Over the top deck, not through the corner.', goal: from((start) => [0, 0, Math.max(0, home.pos[2] + 0.3 - start.pos[2])]) });
+  legs.push({
+    caption: 'Bring the arm home to its ready pose',
+    keys: 'W A S D · Q E · U O',
+    note: 'Starting each job from home keeps the arm’s elbow where it should be.',
+    goal: () => home,
+    settle: true,
+  });
+  return legs;
+}

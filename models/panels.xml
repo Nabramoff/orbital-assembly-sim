@@ -1,65 +1,40 @@
 <mujoco>
   <!--
-    Four rigid solar-wing segments, 0.42 x 0.45 x 0.025 m, 1.6 kg each, floating free. In each panel's
-    frame: x across the panel, z along the wing (the direction it grows), y out of the back.
-      - Narrower than tall on purpose. The panels spin slowly about their pin axis (z), which is then
+    Two rigid solar panels, 0.6 x 0.75 x 0.025 m, 3 kg each, floating free: replacements for the
+    servicer's empty side bays. In each panel's frame: x across the panel, z up it, y out of the
+    cell face (the face that looks out once installed).
+      - Taller than wide on purpose. The panels spin slowly about their pin axis (z), which is then
         each panel's axis of least inertia, so the spin is stable and the pin keeps pointing the same
         way. On a panel wider than tall, z would be the intermediate axis, and the same spin would
-        start flipping the panel end over end within a few minutes (the Dzhanibekov, or tennis-racket,
+        start flipping the panel end over end within minutes (the Dzhanibekov, or tennis-racket,
         effect).
-      - Cells are on the -y side: folded against the bus they face it, and once the wing swings out
-        they face up.
-      - The grapple pin stands on a stalk 10 cm off the back, near the top edge, pointing up the wing
-        (+z). The arm holds a panel from above, tool pointing down, which keeps every slot within
-        easy reach; the stalk sits clear of the next panel stacking on top.
-      - "segN_bottom" latches onto the slot below it (the root's "slot1", or the previous panel's
-        "segN-1_top"). Both sites sit 2.5 mm past the panel's edge, so latched panels keep a 5 mm gap.
-    Start poses and drift live in level1.xml's keyframe; the poses here are the same. Each sits where
-    the arm reaches it comfortably, tool pointing down the pin, and clear of the routes the earlier
-    panels take to the wing: two low in front, the third off the far (-y) side, the last behind that, past the bus's corner.
+      - The grapple pin stands on a stalk 10 cm off the cell face, 6 cm below the top edge, pointing
+        up (+z). The arm holds a panel from above, tool pointing down, which keeps both bays within
+        easy reach and the tool clear of the bus's side while the panel goes in.
+      - "panelN_mount" is the panel's centre, in its own axes: it has to meet its bay's site (see
+        servicer.xml) for the latch to take it.
+    Start poses and drift live in level1.xml's keyframe; the poses here are the same.
   -->
-  <body name="seg1" pos="0.95 0.5 -0.05" quat="0.9513 -0.04494 -0.1677 0.2549">
-    <freejoint name="seg1"/>
-    <geom name="seg1" class="panel" size="0.21 0.0125 0.225" mass="1.2"/>
-    <geom class="panel_cells" pos="0 -0.0132 0" size="0.195 0.0008 0.21" mass="0.3"/>
-    <geom class="fixture_base" fromto="0 0.0125 0.165 0 0.1 0.165" size="0.02" mass="0.05"/>
-    <geom class="grapple_pin" type="cylinder" fromto="0 0.1 0.165 0 0.1 0.255" size="0.015" mass="0.03"/>
-    <geom class="grapple_pin" type="sphere" pos="0 0.1 0.27" size="0.025" mass="0.02"/>
-    <site name="seg1_grapple" pos="0 0.1 0.27" size="0.01"/>
-    <site name="seg1_bottom" pos="0 0 -0.2275" size="0.008"/>
-    <site name="seg1_top" pos="0 0 0.2275" size="0.008"/>
+  <body name="panel1" pos="0.78 0.6 0.02" quat="0.6911 0.0627 -0.0545 -0.718">
+    <freejoint name="panel1"/>
+    <geom name="panel1" class="panel" size="0.3 0.0125 0.375" mass="2.4"/>
+    <geom class="panel_cells" pos="0 0.0133 0" size="0.285 0.0008 0.36" mass="0.5"/>
+    <geom class="fixture_base" fromto="0 0.0125 0.315 0 0.1 0.315" size="0.02" mass="0.05"/>
+    <geom class="grapple_pin" type="cylinder" fromto="0 0.1 0.315 0 0.1 0.405" size="0.015" mass="0.03"/>
+    <geom class="grapple_pin" type="sphere" pos="0 0.1 0.42" size="0.025" mass="0.02"/>
+    <geom class="panel_plug" pos="0 -0.0145 -0.2"/>
+    <site name="panel1_grapple" pos="0 0.1 0.42" size="0.01"/>
+    <site name="panel1_mount" pos="0 0 0" size="0.008"/>
   </body>
-  <body name="seg2" pos="0.9 -0.55 0" quat="0.9317 0.04464 -0.1227 -0.3391">
-    <freejoint name="seg2"/>
-    <geom name="seg2" class="panel" size="0.21 0.0125 0.225" mass="1.2"/>
-    <geom class="panel_cells" pos="0 -0.0132 0" size="0.195 0.0008 0.21" mass="0.3"/>
-    <geom class="fixture_base" fromto="0 0.0125 0.165 0 0.1 0.165" size="0.02" mass="0.05"/>
-    <geom class="grapple_pin" type="cylinder" fromto="0 0.1 0.165 0 0.1 0.255" size="0.015" mass="0.03"/>
-    <geom class="grapple_pin" type="sphere" pos="0 0.1 0.27" size="0.025" mass="0.02"/>
-    <site name="seg2_grapple" pos="0 0.1 0.27" size="0.01"/>
-    <site name="seg2_bottom" pos="0 0 -0.2275" size="0.008"/>
-    <site name="seg2_top" pos="0 0 0.2275" size="0.008"/>
-  </body>
-  <body name="seg3" pos="0.3 -1.05 0.25" quat="0.7544 0.133 -0.1116 0.633">
-    <freejoint name="seg3"/>
-    <geom name="seg3" class="panel" size="0.21 0.0125 0.225" mass="1.2"/>
-    <geom class="panel_cells" pos="0 -0.0132 0" size="0.195 0.0008 0.21" mass="0.3"/>
-    <geom class="fixture_base" fromto="0 0.0125 0.165 0 0.1 0.165" size="0.02" mass="0.05"/>
-    <geom class="grapple_pin" type="cylinder" fromto="0 0.1 0.165 0 0.1 0.255" size="0.015" mass="0.03"/>
-    <geom class="grapple_pin" type="sphere" pos="0 0.1 0.27" size="0.025" mass="0.02"/>
-    <site name="seg3_grapple" pos="0 0.1 0.27" size="0.01"/>
-    <site name="seg3_bottom" pos="0 0 -0.2275" size="0.008"/>
-    <site name="seg3_top" pos="0 0 0.2275" size="0.008"/>
-  </body>
-  <body name="seg4" pos="-0.45 -0.75 0.6" quat="0.9577 -0.08169 0.1018 0.2566">
-    <freejoint name="seg4"/>
-    <geom name="seg4" class="panel" size="0.21 0.0125 0.225" mass="1.2"/>
-    <geom class="panel_cells" pos="0 -0.0132 0" size="0.195 0.0008 0.21" mass="0.3"/>
-    <geom class="fixture_base" fromto="0 0.0125 0.165 0 0.1 0.165" size="0.02" mass="0.05"/>
-    <geom class="grapple_pin" type="cylinder" fromto="0 0.1 0.165 0 0.1 0.255" size="0.015" mass="0.03"/>
-    <geom class="grapple_pin" type="sphere" pos="0 0.1 0.27" size="0.025" mass="0.02"/>
-    <site name="seg4_grapple" pos="0 0.1 0.27" size="0.01"/>
-    <site name="seg4_bottom" pos="0 0 -0.2275" size="0.008"/>
-    <site name="seg4_top" pos="0 0 0.2275" size="0.008"/>
+  <body name="panel2" pos="0.78 -0.6 0.02" quat="0.718 0.0545 -0.0627 -0.6911">
+    <freejoint name="panel2"/>
+    <geom name="panel2" class="panel" size="0.3 0.0125 0.375" mass="2.4"/>
+    <geom class="panel_cells" pos="0 0.0133 0" size="0.285 0.0008 0.36" mass="0.5"/>
+    <geom class="fixture_base" fromto="0 0.0125 0.315 0 0.1 0.315" size="0.02" mass="0.05"/>
+    <geom class="grapple_pin" type="cylinder" fromto="0 0.1 0.315 0 0.1 0.405" size="0.015" mass="0.03"/>
+    <geom class="grapple_pin" type="sphere" pos="0 0.1 0.42" size="0.025" mass="0.02"/>
+    <geom class="panel_plug" pos="0 -0.0145 -0.2"/>
+    <site name="panel2_grapple" pos="0 0.1 0.42" size="0.01"/>
+    <site name="panel2_mount" pos="0 0 0" size="0.008"/>
   </body>
 </mujoco>

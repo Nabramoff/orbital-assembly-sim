@@ -7,15 +7,18 @@ import { MAIN_ONLY_LAYER, mainCameraOnly } from './view';
 const ACCENT = 0x9fb4ff;
 
 /**
- * The tool target: a translucent end effector drawn where the tool should go, with a gizmo to drag
- * or turn it. Its origin is the tool point; the canister sits behind it, as on the real arm.
+ * The tool target: a translucent end effector drawn where the tool should go, with handles to drag
+ * it: arrows to move it (world axes) and rings to turn it (the tool's own axes), both at once. Its
+ * origin is the tool point; the canister sits behind it, as on the real arm.
  */
 export class TargetGhost {
   readonly object = new THREE.Group();
-  readonly gizmo: TransformControls;
-  /** Set while the player is dragging the gizmo; holds the pose they dragged to. */
+  /** Set while the player is dragging a handle; holds the pose they dragged to. */
   dragged: Pose | null = null;
+  private readonly move: TransformControls;
+  private readonly turn: TransformControls;
   private dragging = false;
+  private on = true;
 
   constructor(camera: THREE.Camera, dom: HTMLElement, scene: THREE.Scene, orbit: OrbitControls) {
     const material = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.18, depthWrite: false });
@@ -34,29 +37,42 @@ export class TargetGhost {
     axis.computeLineDistances();
     this.object.add(canister, rim, axis);
     scene.add(this.object);
-
-    this.gizmo = new TransformControls(camera, dom);
-    this.gizmo.size = 0.7;
-    this.gizmo.attach(this.object);
-    scene.add(this.gizmo.getHelper());
-    // Overlays for the main view only; the gizmo's picking ray has to see that layer too.
     mainCameraOnly(this.object);
-    mainCameraOnly(this.gizmo.getHelper());
-    this.gizmo.getRaycaster().layers.enable(MAIN_ONLY_LAYER);
-    // Handles start hidden; the keys move the target, and T brings the handles up.
-    this.gizmo.enabled = false;
-    this.gizmo.getHelper().visible = false;
-    this.gizmo.addEventListener('dragging-changed', (e) => {
-      this.dragging = Boolean(e.value);
-      orbit.enabled = !this.dragging;
-      if (!this.dragging) this.dragged = null;
-    });
-    this.gizmo.addEventListener('objectChange', () => {
-      if (!this.dragging) return;
-      const p = this.object.position;
-      const q = this.object.quaternion;
-      this.dragged = { pos: [p.x, p.y, p.z], quat: [q.w, q.x, q.y, q.z] };
-    });
+
+    // Two sets of handles on the one ghost: the rings sit outside the arrows' reach, so a press
+    // lands on one or the other.
+    const handles = (mode: 'translate' | 'rotate', size: number) => {
+      const g = new TransformControls(camera, dom);
+      g.setMode(mode);
+      g.setSpace(mode === 'rotate' ? 'local' : 'world');
+      g.size = size;
+      // Just the arrows and the three rings: no plane squares, no free-turn ball or view ring, which
+      // crowd the arm and are easy to grab by mistake.
+      g.showXY = g.showYZ = g.showXZ = false;
+      g.showE = g.showXYZE = false;
+      g.attach(this.object);
+      scene.add(g.getHelper());
+      // Overlays for the main view only; the picking ray has to see that layer too.
+      mainCameraOnly(g.getHelper());
+      g.getRaycaster().layers.enable(MAIN_ONLY_LAYER);
+      g.addEventListener('dragging-changed', (e) => {
+        const on = Boolean(e.value);
+        this.dragging = on;
+        orbit.enabled = !on;
+        // Whichever got the press keeps it: the other stands down until it's let go.
+        (g === this.move ? this.turn : this.move).enabled = this.on && !on;
+        if (!on) this.dragged = null;
+      });
+      g.addEventListener('objectChange', () => {
+        if (!this.dragging) return;
+        const p = this.object.position;
+        const q = this.object.quaternion;
+        this.dragged = { pos: [p.x, p.y, p.z], quat: [q.w, q.x, q.y, q.z] };
+      });
+      return g;
+    };
+    this.move = handles('translate', 0.55);
+    this.turn = handles('rotate', 0.8);
   }
 
   /** Shows the target pose, unless the player is dragging it. */
@@ -66,15 +82,16 @@ export class TargetGhost {
     this.object.quaternion.set(target.quat[1], target.quat[2], target.quat[3], target.quat[0]);
   }
 
-  /** Cycles the drag handles: hidden → move → turn → hidden. */
-  cycleMode(): 'off' | 'translate' | 'rotate' {
-    const helper = this.gizmo.getHelper();
-    const next = !this.gizmo.enabled ? 'translate' : this.gizmo.mode === 'translate' ? 'rotate' : 'off';
-    this.gizmo.enabled = helper.visible = next !== 'off';
-    if (next !== 'off') {
-      this.gizmo.setMode(next);
-      this.gizmo.setSpace(next === 'rotate' ? 'local' : 'world');
+  get handles(): boolean {
+    return this.on;
+  }
+
+  /** Shows or hides the drag handles. */
+  set handles(on: boolean) {
+    this.on = on;
+    for (const g of [this.move, this.turn]) {
+      g.enabled = on;
+      g.getHelper().visible = on;
     }
-    return next;
   }
 }

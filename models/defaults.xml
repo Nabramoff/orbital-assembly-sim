@@ -49,17 +49,38 @@
       <geom type="cylinder" contype="2" conaffinity="1" material="gold_anodized"/>
     </default>
 
-    <!-- The wing's deploy hinge: stiff gearing, a little friction. -->
-    <default class="wing_hinge">
-      <joint type="hinge" frictionloss="0.5" damping="3" armature="0.3"/>
+    <!-- Empty solar-panel bays on the bus's sides: only drawn (the bus's inertia is set explicitly). -->
+    <default class="bay_plate">
+      <geom type="box" size="0.31 0.0015 0.385" material="black" contype="0" conaffinity="0" group="1"/>
+    </default>
+    <default class="bay_rail">
+      <geom type="box" material="paint_white" contype="0" conaffinity="0" group="1"/>
+    </default>
+    <default class="bay_fitting">
+      <geom type="box" size="0.018 0.012 0.018" material="aluminum" contype="0" conaffinity="0" group="1"/>
+    </default>
+    <default class="bay_connector">
+      <geom type="box" size="0.05 0.007 0.025" material="gold_anodized" contype="0" conaffinity="0" group="1"/>
     </default>
 
-    <!-- Solar-wing panels: white structure, cells on the sun side. -->
+    <!-- RCS thruster pods: the pod is structure (a panel can bump it); the nozzles are only drawn. -->
+    <default class="rcs_pod">
+      <geom type="box" size="0.022 0.028 0.032" material="paint_white"/>
+    </default>
+    <default class="rcs_nozzle">
+      <geom type="cylinder" size="0.011" material="anodized_dark" contype="0" conaffinity="0" group="1"/>
+    </default>
+
+    <!-- Solar panels: white structure, cells on the face that looks out once installed. -->
     <default class="panel">
       <geom type="box" material="paint_white"/>
     </default>
     <default class="panel_cells">
       <geom type="box" contype="0" conaffinity="0" group="1" material="solar_cells"/>
+    </default>
+    <!-- The power plug on a panel's back, which meets the bay's connector. -->
+    <default class="panel_plug">
+      <geom type="box" size="0.045 0.002 0.022" material="gold_anodized" contype="0" conaffinity="0" group="1" mass="0"/>
     </default>
 
     <!-- Free-floating payloads and the grapple fixtures the end effector captures. -->
@@ -89,11 +110,6 @@
     <!-- The tool roll is continuous, so its target angle isn't limited either. -->
     <default class="servo_tool">
       <position kp="100" kv="6" forcerange="-10 10"/>
-    </default>
-
-    <!-- Wing deploy servo: holds the wing folded (0) or swings it out (-1.5708 rad). -->
-    <default class="wing_servo">
-      <position kp="300" kv="80" forcerange="-30 30" inheritrange="1"/>
     </default>
 
     <!-- Reaction-wheel motors: torque command (N·m), clamped to what a small-sat wheel can do. -->

@@ -26,15 +26,23 @@
     </header>
     <aside id="hud-left" aria-label="Spacecraft status"></aside>
     <aside id="hud-right" aria-label="Mission and arm status">
-      <div id="toolcam" aria-hidden="true"><span>TOOL CAM</span></div>
+      <div id="views" aria-hidden="true">
+        <div id="sidecam" class="inset"><span class="inset-label">SIDE</span></div>
+        <div id="boresight" class="inset"><span class="inset-label">BORESIGHT · DOWN THE TOOL’S AXIS</span><i class="reticle"></i></div>
+      </div>
     </aside>
+    <div id="top">
+      <div id="coach" hidden></div>
+      <div id="alert" role="alert" hidden></div>
+    </div>
     <div id="dock">
       <div id="toast" role="status" hidden></div>
-      <div id="controls" role="toolbar" aria-label="Simulation controls"></div>
+      <div id="keycaps" role="toolbar" aria-label="Controls"></div>
     </div>
     <div id="perf" aria-hidden="true"></div>
     <div id="help" hidden></div>
     <div id="endcard" role="dialog" aria-label="Mission result" hidden></div>
+    <div id="intro" role="dialog" aria-label="Missions and controls" hidden></div>
     <div id="status">Loading physics…</div>
     <noscript><p style="color: #d9d6e3; font-family: monospace; padding: 24px">This simulator needs JavaScript and WebAssembly.</p></noscript>
     <script type="module" src="/src/main.ts"></script>

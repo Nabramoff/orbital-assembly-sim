@@ -13,8 +13,5 @@
     <motor name="rw_x" joint="rw_x" class="wheel_motor"/>
     <motor name="rw_y" joint="rw_y" class="wheel_motor"/>
     <motor name="rw_z" joint="rw_z" class="wheel_motor"/>
-
-    <!-- Wing deploy hinge: ctrl is the hinge angle (rad); 0 folded, -1.5708 deployed. -->
-    <position name="wing_deploy" joint="wing_hinge" class="wing_servo"/>
   </actuator>
 </mujoco>

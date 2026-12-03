@@ -52,6 +52,8 @@ export interface WheelState {
  */
 export class AttitudeHold {
   enabled = true;
+  /** Set by the RCS while its thrusters have the bus: the wheels coast (no torque) until it hands back. */
+  suspended = false;
   /** Attitude to hold (w, x, y, z), world frame. */
   reference: Quat = [1, 0, 0, 0];
   readonly wheels: WheelState[];
@@ -101,7 +103,7 @@ export class AttitudeHold {
     const s = this.settings;
     const qvel = data.qvel;
     let busTorque: V3 = [0, 0, 0];
-    if (this.enabled) {
+    if (this.enabled && !this.suspended) {
       const w = this.busRate(data);
       const wantRate = vclamp(vscale(this.error(data), s.attitudeGain), s.maxSlew);
       const rateError = vsub(wantRate, w);
