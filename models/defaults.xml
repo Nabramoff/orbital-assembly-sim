@@ -41,6 +41,10 @@
     <default class="housing">
       <geom type="cylinder" material="anodized_dark"/>
     </default>
+    <!-- Seen, not felt: the sleeves between a link's tube and the next joint. -->
+    <default class="collar">
+      <geom type="cylinder" material="anodized_dark" contype="0" conaffinity="0" group="1" mass="0"/>
+    </default>
     <default class="effector">
       <geom type="cylinder" contype="2" conaffinity="1" material="gold_anodized"/>
     </default>

@@ -3,34 +3,42 @@
     7-joint arm in the usual shoulder / elbow / wrist layout: roll joints (axis along the link)
     alternate with pitch joints. About 1.5 m from the shoulder pitch joint to the tool tip, and
     16.5 kg of moving mass. With every joint at zero the arm points straight up.
+    The "collar" geoms only close the visual gaps where a link's tube meets the next joint's housing:
+    no mass, no collisions, so they change nothing in the physics.
   -->
   <body name="link1" pos="0 0 0.1">
     <joint name="j1" class="joint_large" axis="0 0 1" range="-2.967 2.967"/>
     <geom class="housing" fromto="0 0 0 0 0 0.11" size="0.07" mass="3"/>
+    <geom class="collar" fromto="0 0 0.1 0 0 0.16" size="0.05"/>
 
     <body name="link2" pos="0 0 0.16">
       <joint name="j2" class="joint_large" axis="0 1 0" range="-2.094 2.094"/>
       <geom class="housing" fromto="0 -0.07 0 0 0.07 0" size="0.065" mass="1.5"/>
       <geom class="boom" fromto="0 0 0.07 0 0 0.32" size="0.045" mass="1"/>
+      <geom class="collar" fromto="0 0 0.3 0 0 0.385" size="0.051"/>
 
       <body name="link3" pos="0 0 0.38">
         <joint name="j3" class="joint_medium" axis="0 0 1" range="-2.967 2.967"/>
         <geom class="housing" fromto="0 0 0 0 0 0.08" size="0.06" mass="1.2"/>
         <geom class="boom" fromto="0 0 0.08 0 0 0.21" size="0.045" mass="1.3"/>
+        <geom class="collar" fromto="0 0 0.2 0 0 0.27" size="0.048"/>
 
         <body name="link4" pos="0 0 0.27">
           <joint name="j4" class="joint_medium" axis="0 1 0" range="-2.356 2.356"/>
           <geom class="housing" fromto="0 -0.06 0 0 0.06 0" size="0.06" mass="1.3"/>
           <geom class="boom" fromto="0 0 0.06 0 0 0.26" size="0.04" mass="1.2"/>
+          <geom class="collar" fromto="0 0 0.25 0 0 0.325" size="0.046"/>
 
           <body name="link5" pos="0 0 0.32">
             <joint name="j5" class="joint_small" axis="0 0 1" range="-2.967 2.967"/>
             <geom class="housing" fromto="0 0 0 0 0 0.07" size="0.055" mass="1"/>
             <geom class="boom" fromto="0 0 0.07 0 0 0.22" size="0.04" mass="1"/>
+            <geom class="collar" fromto="0 0 0.21 0 0 0.28" size="0.043"/>
 
             <body name="link6" pos="0 0 0.28">
               <joint name="j6" class="joint_small" axis="0 1 0" range="-2.094 2.094"/>
               <geom class="housing" fromto="0 -0.05 0 0 0.05 0" size="0.05" mass="1.5"/>
+              <geom class="collar" fromto="0 0 0 0 0 0.102" size="0.042"/>
 
               <body name="link7" pos="0 0 0.1">
                 <!--
