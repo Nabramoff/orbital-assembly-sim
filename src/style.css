@@ -1190,18 +1190,13 @@ button.kc-action:focus-visible {
   line-height: 1.4;
 }
 
-/* The physics: what makes it more than a game, set a little apart. */
-.ld-pitch .ld-physics {
-  margin-top: 12px;
-  padding-left: 12px;
-  border-left: 2px solid rgba(243, 196, 107, 0.55);
-  color: var(--muted);
-  font-size: 13.5px;
-  line-height: 1.55;
+/* The invitation, its first words in the Play button's gold. */
+.ld-pitch .ld-invite {
+  margin-top: 10px;
 }
 
-.ld-physics b {
-  color: var(--soft);
+.ld-invite b {
+  color: var(--gold);
   font-weight: 650;
 }
 
@@ -1708,9 +1703,8 @@ body.landing-open #status {
     font-size: 16px;
   }
 
-  .ld-pitch .ld-physics {
-    margin-top: 10px;
-    font-size: 13px;
+  .ld-pitch .ld-invite {
+    margin-top: 8px;
   }
 
   .ld-levels {
@@ -1739,10 +1733,19 @@ body.landing-open #status {
   }
 }
 
-/* Shorter still: the row of missions to come gives way first. */
+/* Shorter still: the row of missions to come gives way first, and the pitch runs wider and tighter. */
 @media (min-width: 900px) and (max-height: 739px) {
   .ld-level.ld-locked {
     display: none;
+  }
+
+  .ld-pitch {
+    max-width: 560px;
+    line-height: 1.45;
+  }
+
+  .ld-pitch .ld-invite {
+    margin-top: 6px;
   }
 }
 

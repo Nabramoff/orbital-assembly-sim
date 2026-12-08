@@ -60,17 +60,17 @@ export class Landing {
     brand.append(mark, logo);
 
     const pitch = el('div', 'ld-pitch');
-    const hook = el('p');
-    hook.append(
-      el('strong', '', 'Fly a robot arm on a spacecraft floating free above Earth.'),
-      ' Every move pushes back: swing the arm and the whole spacecraft turns. Fit new solar panels without sending it into a spin.',
+    const question = el('p');
+    question.append(
+      el('strong', '', 'How do robots work in outer space?'),
+      ' Without solid ground to anchor them or air resistance to slow them down, moving objects in orbit is very different from moving them on Earth. Every action has a reaction: swing a robot arm, and the whole spacecraft turns with it.',
     );
-    const physics = el('p', 'ld-physics');
-    physics.append(
-      el('b', '', 'Real rigid-body physics, running in your browser.'),
-      ' MuJoCo steps the spacecraft a thousand times a second. With nothing to push against, momentum is conserved: the reaction wheels soak up every swing of the arm, and the thrusters burn fuel when the wheels can’t keep up. Switch on orbit and you’re 400 km up, where Earth’s gravity makes loose parts drift and twist.',
+    const invite = el('p', 'ld-invite');
+    invite.append(
+      el('b', '', 'Try operating a space robot yourself!'),
+      ' Install new solar panels on a satellite, clean up space debris, and catch a tumbling spacecraft – but be careful managing your momentum to avoid spinning out and ending your mission!',
     );
-    pitch.append(hook, physics);
+    pitch.append(question, invite);
 
     const levels = el('div', 'ld-levels');
     levels.setAttribute('role', 'radiogroup');
