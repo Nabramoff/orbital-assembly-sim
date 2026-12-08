@@ -213,6 +213,7 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
 - **The landing page sits over the live sim.** Until you pick something, the autopilot fits panel 1 over and over, unscored, while the camera circles. A lens shift (`setViewOffset`) puts the spacecraft in the gap beside the menu rather than behind it, so the camera still orbits its centre.
 - **Two passes.** The Earth, the stars and the sun are drawn first, in their own scene at planetary scale (kilometres, camera at the origin). The spacecraft is drawn over them in metres. Neither pass has to cover both scales, so there are no depth-precision problems.
 - **The Earth is ray-traced per pixel** in a full-screen shader rather than drawn as a sphere mesh, so its limb stays a perfect curve however close you look. The shader adds the day texture with clouds, a soft day/night line, sun glint on open water, haze that thickens toward the horizon, and a thin glowing atmosphere above the limb (blue in daylight, warm at the terminator; a visual approximation, not a scattering model). The orbit is 400 km up at 51.6°. In zero-g the Earth stays below and the ground turns beneath at the real orbital rate; in orbit the world frame doesn't turn, so the Earth goes round instead, wherever the physics' chief puts it. The earthshine and the reflections follow it. The sun and stars hold still; day/night and eclipse (with a light on the arm to work by) are for later.
+- **Earth up close.** From 400 km the day texture (8K, about 5 km a texel) is magnified ten times or more, where plain bilinear filtering turns each texel into a diamond. The shader filters it with a cubic B-spline instead (four bilinear taps), so it blends smoothly. Along the first ten minutes or so of the ground track, a strip of 500 m detail from NASA's Blue Marble Next Generation sharpens coastlines, rivers and lakes: each texel stores how much brighter or darker the fine imagery is than the globe there, and the shader multiplies it in. The detail fades out under cloud, since the cloud-free imagery has none. [`scripts/earthtool.swift`](scripts/earthtool.swift) builds the strip.
 - **Real stars.** 8,404 naked-eye stars from the Yale Bright Star Catalogue, sized by magnitude and coloured by temperature. They're dimmer than you'd like on purpose: a camera exposed for sunlit hardware barely sees them.
 - **Hard sunlight, readable shadows.** One shadow-casting sun with a tight shadow box that follows the action, blue earthshine from below, and a little ambient light. A soft fill light rides with whichever camera is drawing (the main view or an inset), so the sides of the hardware in shadow still read. Metal and foil reflect a prefiltered environment map rendered from the sky itself, so they pick up the Earth and the sun.
 - **Materials** are generated in code, so nothing extra is downloaded: crinkled gold and silver insulation foil (a normal map of randomly tilted facets), dark-blue solar cells with busbars under a clearcoat, white paint, anodized metal. Each MJCF geom names its finish (`material="mli_gold"`), so the models stay the single source of geometry.
@@ -245,8 +246,8 @@ src/control/     inverse kinematics, motion profile, reaction-wheel attitude hol
 src/render/      Three.js view, sky (Earth, atmosphere, stars, sun), materials, body mirror, target gizmo, bay ghost, tool cameras, thruster plumes
 src/tutor/       Mission 1's guide (guided demo, tips) and the flight-school lessons
 src/ui/          landing page and its icons, HUD panels, coach card, on-screen keys, end card, help, tags, keyboard jog
-public/          Earth texture and star catalogue
-scripts/         build-stars.mjs: converts the star catalogue
+public/          Earth textures and star catalogue
+scripts/         build-stars.mjs converts the star catalogue; earthtool.swift builds the Earth textures
 tests/           Node tests against the same WASM build (fixtures/ holds test-only models)
 ```
 
@@ -254,7 +255,7 @@ tests/           Node tests against the same WASM build (fixtures/ holds test-on
 
 - [MuJoCo](https://github.com/google-deepmind/mujoco) (Apache-2.0), through its official WebAssembly bindings.
 - [three.js](https://threejs.org) (MIT).
-- Earth: NASA Visible Earth's Blue Marble (*Land ocean ice cloud*, public domain), from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Land_ocean_ice_cloud_hires.jpg), recompressed.
+- Earth: NASA Visible Earth's Blue Marble (*Land ocean ice cloud*, public domain), from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Land_ocean_ice_cloud_hires.jpg), recompressed. The ground-track detail comes from the Blue Marble Next Generation (July 2004, 500 m; Reto Stöckli, NASA Earth Observatory; public domain), built with [`scripts/earthtool.swift`](scripts/earthtool.swift).
 - Stars: the Yale Bright Star Catalogue, 5th revised edition (Hoffleit & Warren 1991), from [brettonw/YaleBrightStarCatalog](https://github.com/brettonw/YaleBrightStarCatalog) (MIT), converted with [`scripts/build-stars.mjs`](scripts/build-stars.mjs).
 - [mjorbit](https://github.com/johnzhang3/mjorbit) (Apache-2.0) is the modelling reference for the spacecraft, reaction wheels and orbital terms. The orbital terms in [`src/sim/orbit.ts`](src/sim/orbit.ts) are translated from its `gravity.cc`, `propagator.cc`, `lvlh.cc` and `coupling_passive.cc`. The reaction-wheel limits (torque clamp, and no torque past the speed limit) follow its wheel model in `coupling_passive.cc`.
 

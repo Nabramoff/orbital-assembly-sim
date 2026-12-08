@@ -177,7 +177,19 @@ async function main(): Promise<void> {
       // A 400 km, ISS-like orbit, starting over the Gulf of Mexico: the same orbit the physics uses.
       orbit: LEO_400,
       sunDirection: SCENE.sun,
-      earthTexture: 'textures/earth_8k.jpg',
+      earthTexture: ['textures/earth_8k.avif', 'textures/earth_8k.jpg'],
+      // 500 m detail for the first ten minutes or so of ground track; scripts/earthtool.swift prints
+      // these numbers with the image.
+      earthDetail: {
+        image: 'textures/earth_track.jpg',
+        inclinationDeg: 51.6,
+        nodeDeg: -106.69039,
+        uStartDeg: 26.633606,
+        uEndDeg: 74.633606,
+        cStartDeg: -8,
+        cEndDeg: 8,
+        range: 1.5,
+      },
       starCatalog: 'stars.json',
     },
   });

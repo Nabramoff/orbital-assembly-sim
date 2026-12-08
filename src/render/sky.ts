@@ -9,9 +9,27 @@ export interface SkyOptions {
   orbit: OrbitSpec;
   /** Direction to the sun in the world frame (z up, away from Earth). */
   sunDirection: THREE.Vector3;
-  /** URLs of the Earth day texture and the star catalogue. */
-  earthTexture: string;
+  /** URLs of the Earth day texture, tried in order (e.g. AVIF, then JPEG for older browsers). */
+  earthTexture: string | readonly string[];
+  /** Finer detail along the start of the orbit's ground track, multiplied into the day texture. */
+  earthDetail?: EarthDetail;
   starCatalog: string;
+}
+
+/**
+ * A strip of fine detail along a stretch of ground track (built by scripts/earthtool.swift). Each texel
+ * holds 128 + 127 · log2(fine / globe) / range: how much brighter or darker the 500 m imagery is than
+ * the day texture there. Its frame is the orbit's: u along the track from the ascending node, c across.
+ */
+export interface EarthDetail {
+  image: string;
+  inclinationDeg: number;
+  nodeDeg: number;
+  uStartDeg: number;
+  uEndDeg: number;
+  cStartDeg: number;
+  cEndDeg: number;
+  range: number;
 }
 
 /**
@@ -52,13 +70,15 @@ export class Sky {
     this.scene.add(this.earth, sunGlare(this.sunDirection));
     this.setTime(0);
 
-    new THREE.TextureLoader().load(options.earthTexture, (texture) => {
+    const earthUrls = typeof options.earthTexture === 'string' ? [options.earthTexture] : options.earthTexture;
+    loadFirst(earthUrls, (texture) => {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 8;
       texture.wrapS = THREE.RepeatWrapping;
       this.earth.material.uniforms.uDay.value = texture;
       this.earth.material.uniforms.uHasTexture.value = 1;
       this.onEarthLoaded?.();
+      if (options.earthDetail) this.loadDetail(options.earthDetail);
     });
     fetch(options.starCatalog)
       .then((r) => r.json())
@@ -116,6 +136,41 @@ export class Sky {
   private worldFromInertial(t: number): THREE.Matrix4 {
     return this.inertialFromWorld(t).transpose();
   }
+
+  private loadDetail(detail: EarthDetail): void {
+    new THREE.TextureLoader().load(
+      detail.image,
+      (texture) => {
+        texture.format = THREE.RedFormat; // grey: one channel, a quarter of the memory
+        texture.anisotropy = 8;
+        const deg = Math.PI / 180;
+        const inc = detail.inclinationDeg * deg;
+        const node = detail.nodeDeg * deg;
+        // Rows: toward the ascending node, 90° on along the orbit, the orbit normal (Earth axes).
+        const a = new THREE.Vector3(Math.cos(node), Math.sin(node), 0);
+        const b = new THREE.Vector3(-Math.cos(inc) * Math.sin(node), Math.cos(inc) * Math.cos(node), Math.sin(inc));
+        const h = new THREE.Vector3().crossVectors(a, b);
+        const u = this.earth.material.uniforms;
+        u.uTrackFrame.value.set(a.x, a.y, a.z, b.x, b.y, b.z, h.x, h.y, h.z);
+        u.uTrackRange.value.set(detail.uStartDeg, detail.uEndDeg, detail.cStartDeg, detail.cEndDeg).multiplyScalar(deg);
+        u.uDetailRange.value = detail.range;
+        u.uDetail.value = texture;
+        u.uHasDetail.value = 1;
+      },
+      undefined,
+      () => console.warn('Earth detail failed to load'),
+    );
+  }
+}
+
+/** Loads the first of `urls` the browser can decode. */
+function loadFirst(urls: readonly string[], onLoad: (texture: THREE.Texture) => void): void {
+  const [url, ...rest] = urls;
+  if (!url) return;
+  new THREE.TextureLoader().load(url, onLoad, undefined, () => {
+    if (rest.length) loadFirst(rest, onLoad);
+    else console.warn('Earth texture failed to load');
+  });
 }
 
 function fullScreenTriangle(): THREE.BufferGeometry {
@@ -134,6 +189,11 @@ function earthMaterial(orbitRadius: number, sun: THREE.Vector3): THREE.ShaderMat
       uRadius: { value: EARTH_RADIUS },
       uSun: { value: sun },
       uToEarth: { value: new THREE.Matrix3() },
+      uDetail: { value: null },
+      uHasDetail: { value: 0 },
+      uTrackFrame: { value: new THREE.Matrix3() },
+      uTrackRange: { value: new THREE.Vector4(0, 1, 0, 1) },
+      uDetailRange: { value: 1 },
       uInvProjection: { value: new THREE.Matrix4() },
       uCameraRotation: { value: new THREE.Matrix4() },
     },
@@ -153,9 +213,33 @@ function earthMaterial(orbitRadius: number, sun: THREE.Vector3): THREE.ShaderMat
       uniform float uRadius;
       uniform vec3 uSun;
       uniform mat3 uToEarth;
+      uniform sampler2D uDetail;
+      uniform float uHasDetail;
+      uniform mat3 uTrackFrame;
+      uniform vec4 uTrackRange;
+      uniform float uDetailRange;
       varying vec3 vRay;
 
       const float PI = 3.14159265;
+
+      // Cubic B-spline filtering from four bilinear taps (Sigg and Hadwiger, GPU Gems 2 ch. 20).
+      // From orbit the day texture is magnified ten times or more; bilinear filtering then shows each
+      // texel as a diamond, which this blends away.
+      vec3 bspline(sampler2D tex, vec2 uv, vec2 dx, vec2 dy) {
+        vec2 size = vec2(textureSize(tex, 0));
+        vec2 st = uv * size - 0.5;
+        vec2 i = floor(st), f = st - i;
+        vec2 f2 = f * f, f3 = f2 * f;
+        vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+        vec2 w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+        vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+        vec2 w3 = f3 / 6.0;
+        vec2 g0 = w0 + w1, g1 = w2 + w3;
+        vec2 p0 = (i - 0.5 + w1 / g0) / size;
+        vec2 p1 = (i + 1.5 + w3 / g1) / size;
+        return g0.y * (g0.x * textureGrad(tex, p0, dx, dy).rgb + g1.x * textureGrad(tex, vec2(p1.x, p0.y), dx, dy).rgb)
+             + g1.y * (g0.x * textureGrad(tex, vec2(p0.x, p1.y), dx, dy).rgb + g1.x * textureGrad(tex, p1, dx, dy).rgb);
+      }
 
       // Equirectangular lookup with derivatives taken from whichever of two seams is farther away,
       // so mip selection doesn't break along the date line.
@@ -167,7 +251,17 @@ function earthMaterial(orbitRadius: number, sun: THREE.Vector3): THREE.ShaderMat
         vec2 uvB = vec2(fract(lon + 1.0) - 0.5, lat);
         vec2 dxA = dFdx(uvA), dyA = dFdy(uvA), dxB = dFdx(uvB), dyB = dFdy(uvB);
         bool useB = dot(dxA, dxA) + dot(dyA, dyA) > dot(dxB, dxB) + dot(dyB, dyB);
-        return textureGrad(uDay, uvA, useB ? dxB : dxA, useB ? dyB : dyA).rgb;
+        vec3 colour = bspline(uDay, uvA, useB ? dxB : dxA, useB ? dyB : dyA);
+        if (uHasDetail > 0.5) {
+          // The detail strip, in the orbit's frame: u along the ground track, c across it.
+          vec3 t = uTrackFrame * e;
+          vec2 uc = vec2(atan(t.y, t.x), asin(clamp(t.z, -1.0, 1.0)));
+          vec2 st = (uc - uTrackRange.xz) / (uTrackRange.yw - uTrackRange.xz);
+          vec2 fade = smoothstep(vec2(0.0), vec2(0.02, 0.1), st) * (1.0 - smoothstep(vec2(0.98, 0.9), vec2(1.0), st));
+          float d = textureGrad(uDetail, st, dFdx(st), dFdy(st)).r;
+          colour *= exp2((d * 255.0 - 128.0) / 127.0 * uDetailRange * fade.x * fade.y);
+        }
+        return colour;
       }
 
       void main() {

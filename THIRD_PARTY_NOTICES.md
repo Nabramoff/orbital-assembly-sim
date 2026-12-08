@@ -28,7 +28,9 @@ https://threejs.org. MIT License.
 
 ## Earth imagery
 
-NASA Visible Earth's Blue Marble (*Land ocean ice cloud*), public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Land_ocean_ice_cloud_hires.jpg), recompressed: [`public/textures/earth_8k.jpg`](public/textures/earth_8k.jpg).
+NASA Visible Earth's Blue Marble (*Land ocean ice cloud*), public domain, from [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Land_ocean_ice_cloud_hires.jpg), recompressed: [`public/textures/earth_8k.avif`](public/textures/earth_8k.avif), and [`public/textures/earth_8k.jpg`](public/textures/earth_8k.jpg) for browsers without AVIF.
+
+The Blue Marble Next Generation (July 2004, 500 m tiles A1 and B1; Reto Stöckli, NASA Earth Observatory), public domain, from [NASA](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-base/july/world.200407.3x21600x21600.A1.jpg): its detail relative to the globe, along the start of the orbit's ground track, is [`public/textures/earth_track.jpg`](public/textures/earth_track.jpg), built with [`scripts/earthtool.swift`](scripts/earthtool.swift).
 
 ## Star catalogue
 
