@@ -1,48 +1,39 @@
-/** The missions on the menu: the two you can fly, and the ones still to come. */
+/** What's on the landing page: the three things you can play, and the missions still to come. */
 
-export type MissionId = 'training' | 'solar' | 'debris' | 'tumbler' | 'station' | 'docking';
+export type MissionId = 'training' | 'demo' | 'solar' | 'debris' | 'tumbler' | 'station' | 'docking';
 
 export interface MissionSpec {
   id: MissionId;
-  /** Where it sits in the list ("TRAINING", "MISSION 1"…). */
+  /** What kind of thing it is: "Training", "Demo", "Mission 1"… */
   tag: string;
   title: string;
+  /** One line on what you do. */
   summary: string;
-  /** The model it flies in; none yet for the ones still to come. */
+  /** The model it flies in; none yet for the missions still to come. */
   file?: string;
 }
 
 export const MISSIONS: readonly MissionSpec[] = [
-  {
-    id: 'training',
-    tag: 'TRAINING',
-    title: 'Flight school',
-    summary: 'How the arm, the reaction wheels and the thrusters push a free-floating spacecraft around, then grab a drifting box. Seven short lessons.',
-    file: 'scene.xml',
-  },
-  {
-    id: 'solar',
-    tag: 'MISSION 1',
-    title: 'Solar panel repair',
-    summary: 'The servicer’s side panels are gone. Watch the autopilot fit the first replacement, then fit the second yourself.',
-    file: 'level1.xml',
-  },
-  { id: 'debris', tag: 'MISSION 2', title: 'Debris cleanup', summary: 'Catch loose bolts and a dead cubesat before they hit anything, and stow them.' },
-  { id: 'tumbler', tag: 'MISSION 3', title: 'Tumbling satellite capture', summary: 'Match a dead satellite’s spin, grab its docking ring, and bring both spacecraft to rest.' },
-  { id: 'station', tag: 'MISSION 4', title: 'Space station payload', summary: 'Mount an experiment on the outside of a space station, clear of its radiators and solar arrays.' },
-  { id: 'docking', tag: 'MISSION 5', title: 'Docking', summary: 'Fly the whole servicer in on thrusters and dock with a client spacecraft.' },
+  { id: 'training', tag: 'Training', title: 'Flight school', summary: 'Seven short lessons on how a floating spacecraft moves.', file: 'scene.xml' },
+  { id: 'demo', tag: 'Demo', title: 'Guided repair', summary: 'Watch the autopilot fit one panel, then fit the other.', file: 'level1.xml' },
+  { id: 'solar', tag: 'Mission 1', title: 'Solar panel repair', summary: 'Fit both new panels yourself, against the clock.', file: 'level1.xml' },
+  { id: 'debris', tag: 'Mission 2', title: 'Debris cleanup', summary: 'Catch loose bolts and a dead cubesat, and stow them.' },
+  { id: 'tumbler', tag: 'Mission 3', title: 'Tumbling satellite', summary: 'Match a dead satellite’s spin, grab it, and bring both to rest.' },
+  { id: 'station', tag: 'Mission 4', title: 'Station payload', summary: 'Mount an experiment on the outside of a space station.' },
+  { id: 'docking', tag: 'Mission 5', title: 'Docking', summary: 'Fly the whole servicer in on thrusters and dock.' },
 ];
 
 export const playable = (m: MissionSpec): boolean => m.file !== undefined;
 
+export const missionById = (id: string | null): MissionSpec | null => MISSIONS.find((m) => m.id === id) ?? null;
+
 /**
- * The mission the page was opened with: `?mission=training` or `?mission=solar` (`?scene=training`
- * still works, from before there was a menu). Null when the URL doesn't say, which opens the menu.
+ * What the page was opened with: `?mission=training`, `demo` or `solar` (`?scene=training` still
+ * works, from before there was a menu). Null when the URL doesn't say, which opens the landing page.
  */
 export function missionFromUrl(search = window.location.search): MissionSpec | null {
   const params = new URLSearchParams(search);
-  const id = params.get('mission') ?? (params.get('scene') === 'training' ? 'training' : null);
-  const spec = MISSIONS.find((m) => m.id === id);
+  const spec = missionById(params.get('mission') ?? (params.get('scene') === 'training' ? 'training' : null));
   return spec && playable(spec) ? spec : null;
 }
 

@@ -208,26 +208,26 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
 
   // Over the pin, the tool kept pointing as it is: move first, then turn.
   for (const via of route.approachVia) {
-    legs.push({ caption: `Swing the arm round toward ${label}`, keys: 'W A S D · Q E', note: 'Round the bus, not through it: the arm goes exactly where the target goes.', goal: () => ({ pos: via, quat: session.target.quat }) });
+    legs.push({ caption: `Swing the arm round toward ${label}`, keys: 'W A S D · Q E', note: 'Around the spacecraft, not through it.', goal: () => ({ pos: via, quat: session.target.quat }) });
   }
   legs.push({
-    caption: `Move the tool over ${label}'s grapple pin`,
+    caption: `Move over ${label}’s pin`,
     keys: 'W A S D · Q E',
-    note: 'Move first, turn later: big turns are best made clear of everything. Stop 25 cm out.',
+    note: 'Move first, turn later. Stop 25 cm out.',
     goal: () => ({ pos: onPin(LINE_UP)().pos, quat: session.target.quat }),
     done: () => vnorm(vsub(toolPose(session).pos, onPin(LINE_UP)().pos)) < 0.02,
   });
   legs.push({
-    caption: 'Turn the tool to point straight down the pin',
+    caption: 'Point the tool down the pin',
     keys: 'I K · J L · U O',
-    note: 'The ALIGN scope’s diamond shows which way to turn: steer it into the middle.',
+    note: 'Turn until the pin sits on the tool camera’s crosshair.',
     goal: onPin(LINE_UP),
     turnRate: 10 * DEG,
   });
   legs.push({
-    caption: 'Hold still while the wheels steady the bus',
+    caption: 'Hold still',
     keys: '',
-    note: 'Every arm move shoves the bus a little. The reaction wheels push it back; a moment’s wait keeps the approach clean.',
+    note: 'Let the wheels settle the spacecraft before closing in.',
     goal: onPin(LINE_UP),
     done: () => true,
     settle: true,
@@ -236,9 +236,9 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   let standoff = LINE_UP;
   let closing = -1;
   legs.push({
-    caption: 'Close in slowly along the pin, until every ALIGN check is green',
+    caption: 'Close in slowly',
     keys: 'F · Shift + W',
-    note: 'Slower than 3 cm/s, straight down the pin’s axis. In tool steering (F), W goes straight along the tool.',
+    note: 'Under 3 cm/s. With F on, W moves straight along the tool.',
     goal: () => {
       if (closing < 0) closing = session.data.time;
       standoff = Math.max(0, LINE_UP - CLOSING_SPEED * (session.data.time - closing));
@@ -254,19 +254,19 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
     timeout: 40,
   });
   legs.push({
-    caption: 'Grab: the latch draws the pin in and locks it',
+    caption: 'Grab',
     keys: 'Space',
-    note: 'Within 4 cm, 12° and 3 cm/s, Space closes the latch. It turns the tool to the pin’s key and draws it in.',
+    note: 'The latch draws the pin in and locks it.',
     done: held,
     timeout: 20,
   });
 
   // Lift it clear, turn it to face out the way its bay wants, carry it round, line it up.
-  legs.push({ caption: `Lift ${label} clear`, keys: 'E', note: 'Up and away before turning anything: a panel is 60 cm wide.', goal: from(() => [0, 0, 0.22]) });
+  legs.push({ caption: `Lift ${label} clear`, keys: 'E', note: 'Up and away before turning: it’s 60 cm wide.', goal: from(() => [0, 0, 0.22]) });
   legs.push({
-    caption: `Turn ${label} to face out, the way ${slot.bay} wants it`,
+    caption: 'Turn it to face out',
     keys: 'U O',
-    note: 'The panel has to meet its bay square on. Turn it out here, where there’s room.',
+    note: 'Square it up here, where there’s room.',
     goal: () => ({ pos: session.target.pos, quat: seat(0)().quat }),
     turnRate: 10 * DEG,
   });
@@ -276,20 +276,20 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: `Carry it round to ${slot.bay}`,
     keys: 'W A S D · Q E',
-    note: 'Swinging 3 kg about makes the bus wobble: watch the attitude error. The wheels take it out.',
+    note: 'Swinging 3 kg makes the spacecraft wobble. The wheels take it out.',
     goal: seat(0.25, 0.05),
   });
   legs.push({
-    caption: `Line it up square with ${slot.bay}`,
+    caption: `Line it up with ${slot.bay}`,
     keys: 'W A S D · Q E',
-    note: '20 cm out, square to the bay, and still. The glowing ghost is exactly where it goes.',
+    note: '20 cm out, square and still. The glowing ghost shows where it goes.',
     goal: seat(0.2),
     settle: true,
   });
   legs.push({
-    caption: 'Push it in slowly: inside the latch envelope, the latch pulls it home',
+    caption: 'Ease it in',
     keys: 'Shift + W A S D',
-    note: 'Under 3 cm/s. Within 5 cm and 10° of the ghost, the latch takes over and draws it home.',
+    note: 'Under 3 cm/s. Within 5 cm and 10°, the latch pulls it home.',
     goal: seat(-0.01),
     speed: CLOSING_SPEED,
     done: () => assembly.next > k,
@@ -298,20 +298,20 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
 
   // The latch let go of the grip: off the pin along the tool's axis, then away from the side.
   legs.push({
-    caption: 'Latched! Back the tool off the pin',
+    caption: 'Latched! Back off the pin',
     keys: 'F · S',
-    note: 'The bay’s latch holds the panel now, so the grip has let go. Off the pin along the tool’s axis first.',
+    note: 'The bay holds the panel now. Back straight off along the tool.',
     goal: from((start) => vscale(qrotate(start.quat, [0, 0, 1]), -0.12)),
   });
-  legs.push({ caption: `Back away from ${slot.bay}`, keys: 'W A S D', note: 'Clear of the panel before swinging anywhere.', goal: from(() => vscale(qrotate(sitePose(session, slot.baySite).quat, [0, 1, 0]), 0.3)) });
+  legs.push({ caption: `Back away from ${slot.bay}`, keys: 'W A S D', note: 'Clear the panel before swinging anywhere.', goal: from(() => vscale(qrotate(sitePose(session, slot.baySite).quat, [0, 1, 0]), 0.3)) });
 
   // Up clear of the top deck, then home.
   const home = session.home;
-  legs.push({ caption: 'Raise the arm clear of the bus', keys: 'E', note: 'Over the top deck, not through the corner.', goal: from((start) => [0, 0, Math.max(0, home.pos[2] + 0.3 - start.pos[2])]) });
+  legs.push({ caption: 'Raise the arm clear', keys: 'E', note: 'Over the top, not through the corner.', goal: from((start) => [0, 0, Math.max(0, home.pos[2] + 0.3 - start.pos[2])]) });
   legs.push({
-    caption: 'Bring the arm home to its ready pose',
+    caption: 'Bring the arm home',
     keys: 'W A S D · Q E · U O',
-    note: 'Starting each job from home keeps the arm’s elbow where it should be.',
+    note: 'Every job starts from the ready pose.',
     goal: () => home,
     settle: true,
   });

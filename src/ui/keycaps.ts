@@ -164,11 +164,11 @@ export class KeycapBar {
 /** The move and turn blocks: WASD-QE for translation, IJKL-UO for rotation. */
 export const MOVE_CLUSTER: Cluster = {
   id: 'move',
-  title: 'MOVE',
+  title: 'Move',
   rows: [
     [
       { code: 'KeyQ', label: 'Q', glyph: 'down' },
-      { code: 'KeyW', label: 'W', glyph: 'fwd' },
+      { code: 'KeyW', label: 'W', glyph: 'ahead' },
       { code: 'KeyE', label: 'E', glyph: 'up' },
     ],
     [
@@ -181,16 +181,16 @@ export const MOVE_CLUSTER: Cluster = {
 
 export const TURN_CLUSTER: Cluster = {
   id: 'turn',
-  title: 'TURN THE TOOL',
+  title: 'Turn',
   rows: [
     [
       { code: 'KeyU', label: 'U', glyph: '↺' },
-      { code: 'KeyI', label: 'I', glyph: 'tip ▲' },
+      { code: 'KeyI', label: 'I', glyph: '▲' },
       { code: 'KeyO', label: 'O', glyph: '↻' },
     ],
     [
       { code: 'KeyJ', label: 'J', glyph: '◀' },
-      { code: 'KeyK', label: 'K', glyph: 'tip ▼' },
+      { code: 'KeyK', label: 'K', glyph: '▼' },
       { code: 'KeyL', label: 'L', glyph: '▶' },
     ],
   ],

@@ -1,3 +1,5 @@
+import { keyLine } from './coach';
+
 export type Tone = 'normal' | 'good' | 'warn' | 'alarm' | 'muted';
 
 export interface PanelRow {
@@ -24,11 +26,14 @@ export class Panel {
   private readonly barRows = new Map<string, { fills: HTMLElement[]; text: HTMLElement }>();
   private readonly badge: HTMLElement;
 
-  constructor(parent: HTMLElement, title: string, rows: readonly PanelRow[]) {
+  /** `unit` is shown small beside the title, for a panel whose numbers all share one. */
+  constructor(parent: HTMLElement, title: string, rows: readonly PanelRow[], unit = '') {
     this.element = el('section', 'panel');
     const head = el('div', 'panel-head');
+    const name = el('span', 'panel-title', title);
+    if (unit) name.append(el('span', 'panel-unit', unit));
     this.badge = el('span', 'badge');
-    head.append(el('span', 'panel-title', title), this.badge);
+    head.append(name, this.badge);
     this.element.append(head);
     for (const row of rows) {
       const line = el('div', row.big ? 'row big' : 'row');
@@ -108,14 +113,21 @@ export class Help {
     sections: readonly { title: string; keys: readonly [string, string][] }[],
   ) {
     const card = el('div', 'help-card');
-    card.append(el('div', 'panel-head', 'CONTROLS'));
+    card.append(el('div', 'help-title', 'Controls'));
+    const grid = el('div', 'help-grid');
     for (const section of sections) {
-      card.append(el('div', 'help-section', section.title));
+      const block = el('section', 'help-block');
+      block.append(el('div', 'help-section', section.title));
       const list = el('dl', 'help-keys');
-      for (const [key, what] of section.keys) list.append(el('dt', '', key), el('dd', '', what));
-      card.append(list);
+      for (const [key, what] of section.keys) {
+        const dt = el('dt');
+        dt.append(keyLine(key, 'help-caps'));
+        list.append(dt, el('dd', '', what));
+      }
+      block.append(list);
+      grid.append(block);
     }
-    card.append(el('div', 'help-foot', 'Press ? or Esc to close'));
+    card.append(grid, el('div', 'help-foot', '? or Esc to close'));
     node.replaceChildren(card);
     node.addEventListener('click', (e) => {
       if (e.target === node) this.toggle(false);
@@ -136,10 +148,3 @@ export const fixed = (x: number, digits: number): string => (Object.is(x, -0) ? 
 
 /** Compact scientific notation for tiny drifts, e.g. 3.1e-13. Exact zero prints as "0". */
 export const sci = (x: number): string => (x === 0 ? '0' : x.toExponential(1).replace('e+', 'e'));
-
-/** Mission clock: T+ mm:ss.s */
-export function missionTime(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = seconds - m * 60;
-  return `T+ ${String(m).padStart(2, '0')}:${s.toFixed(1).padStart(4, '0')}`;
-}

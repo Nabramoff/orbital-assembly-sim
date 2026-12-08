@@ -19,6 +19,16 @@ export interface MissionRules {
  */
 export const DEFAULT_RULES: MissionRules = { tumbleAngleDeg: 10, tumbleRateDeg: 2, impactSpeed: 0.05 };
 
+/** A body's name as a player would say it: "link4" is the arm, "panel2" is panel 2. */
+function plainName(name: string): string {
+  if (name === 'bus') return 'the bus';
+  if (name === 'payload') return 'the box';
+  if (name === 'arm_base' || /^link\d$/.test(name)) return 'the arm';
+  if (/^rw_/.test(name)) return 'a wheel';
+  const panel = /^panel(\d+)$/.exec(name);
+  return panel ? `panel ${panel[1]}` : name;
+}
+
 export interface MissionStats {
   /** Mission time (s). */
   time: number;
@@ -84,7 +94,7 @@ export class Mission {
     this.force = new mj.DoubleBuffer(6);
     this.velocity = new mj.DoubleBuffer(6);
     const bodyObj = mj.mjtObj.mjOBJ_BODY.value;
-    this.bodyName = (b) => mj.mj_id2name(model, bodyObj, b) || `body ${b}`;
+    this.bodyName = (b) => plainName(mj.mj_id2name(model, bodyObj, b) || `body ${b}`);
   }
 
   reset(): void {
@@ -137,7 +147,7 @@ export class Mission {
     }
     if (this.mode === 'sandbox') return;
     if (contact.impact > this.rules.impactSpeed) {
-      this.fail(`Hard collision: ${contact.impactWhat} at ${(contact.impact * 100).toFixed(1)} cm/s (the limit is ${this.rules.impactSpeed * 100} cm/s)`);
+      this.fail(`Hard collision: ${contact.impactWhat} at ${(contact.impact * 100).toFixed(1)} cm/s (limit ${this.rules.impactSpeed * 100} cm/s)`);
     }
   }
 

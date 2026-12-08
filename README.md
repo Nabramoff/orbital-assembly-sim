@@ -1,4 +1,4 @@
-# Orbital Assembly Sim (working title)
+# Orbital Assembly
 
 A browser-based zero-gravity robotics simulator: fly a robot arm on a free-floating spacecraft and assemble structures in orbit. In orbit there's nothing to push against, so every arm motion pushes back on the spacecraft carrying it. That coupling is the game.
 
@@ -6,12 +6,11 @@ MuJoCo does the physics, compiled to WebAssembly and running entirely in the bro
 
 **Live:** https://nabramoff.github.io/orbital-assembly-sim/
 
-**Status:** a menu opens on arrival with the controls and two things to fly.
+**Status:** the game opens on a landing page: what it's about, how to play, a high-score table, a big Play button, and three things to fly. Behind it, the spacecraft fits a solar panel by itself while the camera circles.
 
 - **Flight school** ([`?mission=training`](https://nabramoff.github.io/orbital-assembly-sim/?mission=training)) is seven short lessons with a single floating box. They cover how the arm pushes the spacecraft around, what the reaction wheels and the thrusters do about it, and a first grab.
-- **Mission 1, solar panel repair** ([`?mission=solar`](https://nabramoff.github.io/orbital-assembly-sim/?mission=solar)). The 150 kg servicer, 400 km above the Gulf of Mexico, has lost the solar panels from both its sides, and two replacements drift alongside.
-  - The autopilot fits the first one while you watch, step by step, with the keys it's pressing lit up on screen.
-  - The second is yours, with tips that follow what you're doing.
+- **Guided repair** ([`?mission=demo`](https://nabramoff.github.io/orbital-assembly-sim/?mission=demo)). The autopilot fits the first panel of Mission 1 while you watch, step by step, with the keys it's pressing lit up on screen. The second is yours, with tips that follow what you're doing.
+- **Mission 1, solar panel repair** ([`?mission=solar`](https://nabramoff.github.io/orbital-assembly-sim/?mission=solar)). The 150 kg servicer, 400 km above the Gulf of Mexico, has lost the solar panels from both its sides, and two replacements drift alongside. Fit both yourself, against the clock; a finished run goes on the high-score table.
 
 Four more missions are listed as coming soon: debris cleanup, a tumbling satellite, a space-station payload, and docking. Press **Z** to put the whole thing in a real orbit. Every part then feels the small differences in Earth's gravity across the spacecraft, ported from [mjorbit](https://github.com/johnzhang3/mjorbit).
 
@@ -24,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173 for the menu, or go straight in with http://localhost:5173/?mission=training or http://localhost:5173/?mission=solar. Drag empty space to orbit the camera, scroll to zoom.
+Then open http://localhost:5173 for the landing page, or go straight in with http://localhost:5173/?mission=training, `?mission=demo` or `?mission=solar`. Drag empty space to orbit the camera, scroll to zoom.
 
 The tool target is a translucent ghost of the arm's end effector, and the arm steers the real one onto it at its own pace. Move the target with the keys, or drag its arrows (to move) and rings (to turn). Line the tool up on a pin and grab. Press **?** in the app for the full list, or **M** for the menu.
 
@@ -34,13 +33,13 @@ The same keys are drawn on screen. They light up while held, or while the demo w
 | --- | --- |
 | **W A S D** | Move the target forward, left, back, right, by your view and kept level (8 cm/s). |
 | **Q E** | Move it down, up. |
-| **F** | Steer the move keys by the tool instead, as its boresight camera sees it: W goes straight down the tool's axis. |
-| **I K · J L · U O** | Turn the tool about its own axes, as its boresight camera sees them: tip its axis up or down, swing it left or right, roll it (20°/s). |
+| **F** | Steer the move keys by the tool instead, as the tool camera sees it: W goes straight down the tool's axis. |
+| **I K · J L · U O** | Turn the tool about its own axes, as the tool camera sees them: tip its axis up or down, swing it left or right, roll it (20°/s). |
 | **Shift** | Fine control: a quarter of the speed. |
 | **Space** | Grab the pin inside the capture envelope, or let go. |
 | **H** | Reaction-wheel attitude hold on (the default) or off. |
 | **R** | RCS thrusters on or off. They stop a tumble the wheels can't, and drain full wheels; their propellant costs score. |
-| **C** | Camera insets: boresight and side view, boresight only, none. |
+| **C** | Camera insets: tool camera and side view, tool camera only, none. |
 | **G** | Mission 1: tips on or off. |
 | **N** | Mission 1: mission (fails on a hard collision, scored) or sandbox (neither). Restarts. |
 | **1 2** | Training: the sweep and loop demo moves (see [Flight school](#flight-school)). |
@@ -50,30 +49,27 @@ The same keys are drawn on screen. They light up while held, or while the demo w
 | **B** | Show or hide the dashed outline of where the bus started. |
 | **P** | Pause or resume. |
 | **⌫** | Back to the start. |
-| **M** | The menu: missions and controls. |
+| **M** | The menu: missions, how to play and high scores. |
 | **?** | Every control. |
 
 ## Lining up
 
-Two views and a scope help put the tool on a pin, and a panel in its bay, without guessing at depth.
+Two camera insets help put the tool on a pin, and a panel in its bay, without guessing at depth.
 
-- **Boresight camera.** Looks straight out of the tool, with a crosshair. With **F** on, the move keys steer exactly as this view sees it.
-- **Side camera.** Looks square to the line of approach and to the main view, so it shows the distance the main view can't. While a panel is carried, it looks along the bay from in front of the bus. **C** cycles the insets.
-- **ALIGN scope.** Shows what's left to line up, for the pin before a grab and for the bay while carrying a panel.
-  - The dot is where the target sits across the line of approach.
-  - The diamond is which way its axis points.
-  - A tick on the rim shows roll, where roll matters, and the bar on the right shows how far there is to go.
-  - Steer both the dot and the diamond into the middle. Below the scope, four checks (distance, angle, speed, turn rate) go green inside the envelope.
+- **Tool camera.** Looks straight out of the tool, with a crosshair that turns green when a grab would take. With **F** on, the move keys steer exactly as this view sees it.
+- **Side view.** Looks square to the line of approach and to the main view, so it shows the distance the main view can't. While a panel is carried, it looks along the bay from in front of the bus. **C** cycles the insets.
+
+The Arm panel gives the distance and angle to the nearest pin, and while a panel is carried, a glowing ghost in its bay and a line to it show what's left to line up.
 
 ## Flight school
 
 Seven lessons in the coach card at the top. Each moves on by itself once you've done it, or with **Next**.
 
-1. **A spacecraft with an arm.** What's floating there.
+1. **Welcome to flight school.** What's floating there.
 2. **Every push pushes back.** The attitude hold goes off. Press **1** (or fly the arm yourself) and the bus turns the other way, with nothing to stop it.
-3. **Reaction wheels.** **H** turns the hold back on, and the wheels bring the bus home. In the MOMENTUM panel the arm, the bus and the wheels trade momentum, and the total doesn't change.
-4. **Flying the arm.** Fly the tool to within 15 cm of the box's grapple pin.
-5. **Line up and grab.** Use the boresight camera, the ALIGN scope and **F**, then **Space**.
+3. **Reaction wheels.** **H** turns the hold back on, and the wheels bring the bus home. In the Momentum panel the arm, the bus and the wheels trade momentum, and the total doesn't change.
+4. **Fly the arm.** Fly the tool to within 15 cm of the box's grapple pin.
+5. **Line up and grab.** Use the tool camera and **F** until its crosshair turns green, then **Space**.
 6. **Thrusters.** A valve sticks open for 2.5 s, pushing five times harder than the wheels can answer, and the bus tumbles. **R** switches on the RCS to stop it.
 7. **That's the physics.** On to Mission 1, or keep flying.
 
@@ -87,11 +83,11 @@ The demo moves:
 - **Goal.** The servicer's two side bays are empty. Panel 1 goes into bay 1 (+y, on the right as the mission opens), then panel 2 into bay 2 (−y).
   - Each panel is 0.6 × 0.75 m and 3 kg, drifting and turning slowly off its side of the bus.
   - The next panel is tagged, and a pulsing ghost in its bay shows exactly where it goes.
-- **The guided demo.** The briefing holds the sim still until you choose.
-  - **Watch the demo** lets the autopilot fit panel 1 in 14 captioned steps, with the keys a person would be pressing lit on the on-screen keyboard. It switches to steering by the tool where a person would, and can run at 2× or 4×.
+- **Guided repair.** The same mission, with a head start.
+  - The autopilot fits panel 1 in 14 captioned steps, with the keys a person would be pressing lit on the on-screen keyboard. It switches to steering by the tool where a person would, and can run at 2× or 4×.
   - Any key, a drag of the target, or **Take over** hands the arm back at once.
   - Then panel 2 is yours. The tips follow what you're doing: fly to the pin, point down it, close in, grab, lift clear, turn the panel to face out, carry it round, square it up, push it in. **G** hides them.
-  - **Skip** leaves both panels to you.
+  - Mission 1 itself leaves both panels to you, with the same tips.
 - **Grab.** Fly the tool to about 25 cm out along the panel's pin, point it down the pin, and close in slowly.
   - Press **Space** inside the capture envelope: within 4 cm and 12°, closing under 3 cm/s and turning under 3°/s.
   - The pins are keyed: during the draw-in the tool turns to the one roll the fixture accepts, so every panel ends up held the same way.
@@ -107,6 +103,7 @@ The demo moves:
 - **Score.** 10,000, minus 2 per second, 300 per degree of RMS attitude error, 1 per 4 J of actuator energy, and 40 per N·s of thruster impulse.
   - Most of that energy is the reaction wheels': the faster your moves spin them up, the more every correction costs.
   - The autopilot scores about 9,100.
+  - A finished run goes on a five-place high-score table under your initials, arcade style. The table is kept in your browser (localStorage). Guided and sandbox runs aren't ranked.
 - **Why the panels are taller than they are wide.** Each panel spins slowly about its pin axis, so the pin keeps pointing roughly the same way. A spin is only stable about a body's axis of least or greatest inertia.
   - On a panel wider than tall, the pin axis would be the intermediate one, and the same spin would start flipping it end over end within minutes: the Dzhanibekov, or tennis-racket, effect.
   - Taller than wide, the pin axis has the least inertia, and the pins stay pointing where they started.
@@ -133,7 +130,7 @@ Zero-g is a fine approximation for a few minutes of assembly, but it isn't the w
   - over a few minutes, a part a metre out ends up centimetres from where zero-g would leave it;
   - the attitude hold quietly soaks up the gravity-gradient torque;
   - the world frame doesn't turn, so Earth swings round the spacecraft once an orbit, 0.065°/s, about 4° a minute.
-- **Momentum.** In orbit, momentum isn't conserved any more: the orbital terms are external forces. The port keeps account of what they add, so the HUD's conservation check becomes a balance (**BALANCED**). The change in the spacecraft's angular momentum, less what the orbital terms put in, should still be nothing.
+- **Momentum.** In orbit, momentum isn't conserved any more: the orbital terms are external forces. The port keeps account of what they add, so the HUD's conservation check becomes a balance (**Balanced**). The change in the spacecraft's angular momentum, less what the orbital terms put in, should still be nothing.
 - **Cost.** The forces change by about a millionth per millisecond, so they're recomputed at the 250 Hz control rate, along with the chief's orbit, rather than every step. In orbit a physics step costs about a quarter more, 35 µs against 28 µs in Node. Most of the extra is MuJoCo carrying each part's force into the joints at every RK4 stage.
 - **Checks** (in [`tests/orbit.test.ts`](tests/orbit.test.ts) and [`tests/level1.test.ts`](tests/level1.test.ts)):
   - A free body drifting 10 m from the chief follows the closed-form Clohessy–Wiltshire solution to 0.1 µm after a minute and 31 µm after ten. That's mjorbit's own check, which allows 1%. CW is the linearized version of the same physics, so the two should only part ways by about ρ/R.
@@ -179,7 +176,7 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
   - Kinematics are evaluated for the command, not the measured arm, so servo lag can't cause overshoot.
   - Joint speeds are capped at 20°/s, and commands stay inside the joint limits. The wrist roll has no limits: see Mission 1.
   - A command can't run more than 0.15 rad ahead of a blocked joint.
-  - The move keys steer by the view, kept level however steeply the camera looks down, or with **F** by the tool. The turn keys always turn the tool about its own axes, as its boresight camera sees them.
+  - The move keys steer by the view, kept level however steeply the camera looks down, or with **F** by the tool. The turn keys always turn the tool about its own axes, as the tool camera sees them.
 - **Grabbing.** The end effector is a latching canister and the payload carries a grapple pin, which is how real space arms (Canadarm2, for one) grab things; finger grasps on free-floating objects push them away. Pressing Grab inside the capture envelope (within 4 cm of the pin, axes within 12°, closing under 3 cm/s, turning under 3°/s) starts the draw-in. The arm steers the canister down over the pin, and the canister and pin don't collide with each other. An unkeyed pin, like the box's, keeps the roll it was captured at; a keyed one, like the panels', turns the tool to the one roll it accepts. Once the pin sits in the seat, a weld constraint switches on at exactly that pose.
 - **Why the weld closes last.** MuJoCo's weld pushes its two bodies at two slightly different points whenever it's stretched, which adds a tiny net torque. Easing the weld's target pose to pull the pin in stretched it for a second and leaked 1e-3 N·m·s. Letting the arm do the drawing in and closing the weld unstretched, with a stiff 5 ms weld so carrying doesn't flex it, keeps the whole capture–carry–release sequence within 1e-7 N·m·s.
 - **Attitude hold.** The three wheels hold the bus at the attitude it had at reset. The controller is a cascade: the attitude error sets a desired turn rate, capped at 2°/s, and the wheels torque the bus toward that rate. It also cancels the gyroscopic coupling from the bus's spin and the momentum stored in the wheels. Gains are critically damped (natural frequency 0.5 rad/s), so a 10° error comes back in about 20 s without overshooting. Each wheel's motor torque turns its rotor one way and the bus the other.
@@ -214,6 +211,7 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
 
 ## How it looks
 
+- **The landing page sits over the live sim.** Until you pick something, the autopilot fits panel 1 over and over, unscored, while the camera circles. A lens shift (`setViewOffset`) puts the spacecraft in the gap beside the menu rather than behind it, so the camera still orbits its centre.
 - **Two passes.** The Earth, the stars and the sun are drawn first, in their own scene at planetary scale (kilometres, camera at the origin). The spacecraft is drawn over them in metres. Neither pass has to cover both scales, so there are no depth-precision problems.
 - **The Earth is ray-traced per pixel** in a full-screen shader rather than drawn as a sphere mesh, so its limb stays a perfect curve however close you look. The shader adds the day texture with clouds, a soft day/night line, sun glint on open water, haze that thickens toward the horizon, and a thin glowing atmosphere above the limb (blue in daylight, warm at the terminator; a visual approximation, not a scattering model). The orbit is 400 km up at 51.6°. In zero-g the Earth stays below and the ground turns beneath at the real orbital rate; in orbit the world frame doesn't turn, so the Earth goes round instead, wherever the physics' chief puts it. The earthshine and the reflections follow it. The sun and stars hold still; day/night and eclipse (with a light on the arm to work by) are for later.
 - **Real stars.** 8,404 naked-eye stars from the Yale Bright Star Catalogue, sized by magnitude and coloured by temperature. They're dimmer than you'd like on purpose: a camera exposed for sunlit hardware barely sees them.
@@ -242,12 +240,13 @@ Every file is copied into MuJoCo's in-memory file system before compiling, so `<
 
 ```
 models/          MJCF scene files (hand-editable)
-src/missions.ts  the missions on the menu, and which one the URL asks for
+src/missions.ts  the missions on the landing page, and which one the URL asks for
+src/scores.ts    the high-score table, kept in the browser
 src/sim/         MuJoCo loading, the session (one step of control + physics), grapple, panel assembly, mission rules and score, level setup, orbital terms, momentum checks, scripted moves, the autopilot
 src/control/     inverse kinematics, motion profile, reaction-wheel attitude hold, RCS thrusters
 src/render/      Three.js view, sky (Earth, atmosphere, stars, sun), materials, body mirror, target gizmo, bay ghost, tool cameras, thruster plumes
-src/tutor/       Mission 1's guide (briefing, guided demo, tips) and the flight-school lessons
-src/ui/          HUD panels, coach card, ALIGN scope, on-screen keys, menu, end card, tags, keyboard jog
+src/tutor/       Mission 1's guide (guided demo, tips) and the flight-school lessons
+src/ui/          landing page and its icons, HUD panels, coach card, on-screen keys, end card, help, tags, keyboard jog
 public/          Earth texture and star catalogue
 scripts/         build-stars.mjs: converts the star catalogue
 tests/           Node tests against the same WASM build (fixtures/ holds test-only models)

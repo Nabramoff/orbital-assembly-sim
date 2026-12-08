@@ -7,9 +7,9 @@ export interface CoachAction {
 }
 
 export interface CoachContent {
-  /** Small line over the title: "DEMO · 3 OF 15", "LESSON 2 OF 7", "YOUR TURN". */
-  kicker: string;
   title: string;
+  /** Where this is in a sequence, small at the right of the title: "3/14". */
+  step?: string;
   body?: string;
   /** The keys for it, written like "W A S D · Q E" or "Shift + W"; single letters and key names become caps. */
   keys?: string;
@@ -54,13 +54,19 @@ export class Coach {
 
   private build(c: CoachContent): HTMLElement[] {
     const out: HTMLElement[] = [];
-    const kicker = document.createElement('div');
-    kicker.className = 'coach-kicker';
-    kicker.textContent = c.kicker;
+    const head = document.createElement('div');
+    head.className = 'coach-head';
     const title = document.createElement('div');
     title.className = 'coach-title';
     title.textContent = c.title;
-    out.push(kicker, title);
+    head.append(title);
+    if (c.step) {
+      const step = document.createElement('span');
+      step.className = 'coach-step';
+      step.textContent = c.step;
+      head.append(step);
+    }
+    out.push(head);
     if (c.body) {
       const body = document.createElement('div');
       body.className = 'coach-body';
@@ -92,14 +98,15 @@ export class Coach {
   }
 }
 
-/** "W A S D · Q E" as little key caps, words in between as plain text. */
-export function keyLine(keys: string): HTMLElement {
+/** "W A S D · Q E" as little key caps, with any words in between as plain text. */
+export function keyLine(keys: string, className = 'coach-keys'): HTMLElement {
   const line = document.createElement('div');
-  line.className = 'coach-keys';
+  line.className = className;
   for (const token of keys.split(/\s+/).filter(Boolean)) {
     const isKey = /^[A-Z0-9]$/.test(token) || KEY_NAMES.has(token);
     const node = document.createElement(isKey && token !== '+' ? 'kbd' : 'span');
     node.textContent = token === '·' ? ' · ' : token;
+    if (token === '·') node.className = 'sep';
     line.append(node);
   }
   return line;

@@ -6,29 +6,25 @@
     <meta name="theme-color" content="#0b0a12" />
     <meta
       name="description"
-      content="Zero-g robotics in the browser: fly a robot arm on a free-floating spacecraft and assemble structures in orbit."
+      content="A zero-gravity robotics game in the browser: fly a robot arm on a spacecraft floating free above Earth, and fit new solar panels without sending it into a spin."
     />
-    <title>Orbital Assembly Sim</title>
+    <title>Orbital Assembly</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230b0a12'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23d9d6e3' stroke-width='1.5'/%3E%3Ccircle cx='25' cy='16' r='2.5' fill='%23e8c27a'/%3E%3C/svg%3E"
     />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:ital,wght@0,500..900;1,800..900&display=swap" rel="stylesheet" />
   </head>
   <body>
     <div id="app"></div>
     <div id="labels" aria-hidden="true"></div>
-    <header id="masthead">
-      <div class="mast-line">
-        <span class="mast-title">ORBITAL ASSEMBLY</span>
-        <span id="clock" class="mast-clock">T+ 00:00.0</span>
-      </div>
-      <div id="subtitle" class="mast-sub"></div>
-    </header>
-    <aside id="hud-left" aria-label="Spacecraft status"></aside>
+    <aside id="hud-left" aria-label="Spacecraft status"><div id="modes"></div></aside>
     <aside id="hud-right" aria-label="Mission and arm status">
       <div id="views" aria-hidden="true">
-        <div id="sidecam" class="inset"><span class="inset-label">SIDE</span></div>
-        <div id="boresight" class="inset"><span class="inset-label">BORESIGHT · DOWN THE TOOL’S AXIS</span><i class="reticle"></i></div>
+        <div id="sidecam" class="inset"><span class="inset-label">Side view</span></div>
+        <div id="boresight" class="inset"><span class="inset-label">Tool camera</span><i class="reticle"></i></div>
       </div>
     </aside>
     <div id="top">
@@ -39,12 +35,12 @@
       <div id="toast" role="status" hidden></div>
       <div id="keycaps" role="toolbar" aria-label="Controls"></div>
     </div>
-    <div id="perf" aria-hidden="true"></div>
+    <div id="perf" aria-hidden="true" hidden></div>
     <div id="help" hidden></div>
     <div id="endcard" role="dialog" aria-label="Mission result" hidden></div>
-    <div id="intro" role="dialog" aria-label="Missions and controls" hidden></div>
-    <div id="status">Loading physics…</div>
-    <noscript><p style="color: #d9d6e3; font-family: monospace; padding: 24px">This simulator needs JavaScript and WebAssembly.</p></noscript>
+    <div id="landing" role="dialog" aria-label="Orbital Assembly" hidden></div>
+    <div id="status">Loading…</div>
+    <noscript><p style="color: #d9d6e3; font-family: system-ui, sans-serif; padding: 24px">Orbital Assembly needs JavaScript and WebAssembly.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

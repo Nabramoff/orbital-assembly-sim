@@ -96,6 +96,10 @@ export class Sky {
     camera.getWorldQuaternion(this.camera.quaternion);
     this.camera.fov = camera.fov;
     this.camera.aspect = camera.aspect;
+    // A lens shift (the landing page frames the spacecraft off centre) moves the sky with it.
+    const v = camera.view;
+    if (v?.enabled) this.camera.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
   }

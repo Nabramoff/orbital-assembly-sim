@@ -37,39 +37,38 @@ interface Stage {
 
 const LESSONS: Lesson[] = [
   {
-    title: 'A spacecraft with an arm',
-    body:
-      'This is the servicer: a 150 kg spacecraft with a seven-joint robot arm, floating free. There’s no ground to stand on, so whatever the arm pushes on, the spacecraft feels too. These lessons show what that means, then you’ll grab the floating box. Drag to look around, scroll to zoom.',
+    title: 'Welcome to flight school',
+    body: 'This is the servicer: a spacecraft with a robot arm, floating free. With nothing to push against, every move of the arm pushes the spacecraft too. Drag to look around, scroll to zoom.',
   },
   {
     title: 'Every push pushes back',
     enter: (app) => app.setHold(false),
-    body: 'The reaction-wheel hold is off now. Press 1: the shoulder swings 90°, and the whole spacecraft turns the other way, with nothing to stop it. (Or fly the arm about yourself with W A S D.) The outline shows where the bus started.',
-    keys: '1 · W A S D',
+    body: 'The wheel hold is off. Press 1 to swing the arm, and watch the spacecraft turn the other way.',
+    keys: '1',
     done: (app) => app.attitudeDeg() > 4,
-    well: 'The arm went one way, so the bus went the other. Nothing outside pushed, so their total angular momentum stays what it was: zero.',
+    well: 'The arm went one way, the spacecraft the other. Nothing outside pushed, so their total momentum stayed at zero.',
   },
   {
     title: 'Reaction wheels',
-    body: 'Press H to turn the hold back on. Three wheels inside the bus spin up and turn it back. They don’t make momentum, they store it: in the MOMENTUM panel the arm, the bus and the wheels trade it, and the total doesn’t drift.',
+    body: 'Press H to turn the wheel hold back on. Three wheels inside spin up and turn the spacecraft back. In the Momentum panel, the arm, bus and wheels trade momentum, and the total never changes.',
     keys: 'H',
     done: (app) => app.session.attitude.enabled && app.attitudeDeg() < 1,
-    well: 'Back on target. The wheels now hold what the arm and bus had.',
+    well: 'Back on target. The wheels now hold the momentum.',
   },
   {
-    title: 'Flying the arm',
+    title: 'Fly the arm',
     enter: (app) => app.setHold(true),
-    body: 'W A S D move the blue target ghost across your view, Q and E down and up; the arm follows it at its own pace. Hold Shift to go slow. Fly the tool to just above the box’s grapple pin (the stub on top of the box), within 15 cm.',
+    body: 'W A S D and Q E move the blue target, and the arm follows it. Hold Shift to go slow. Bring the tool within 15 cm of the pin on top of the box.',
     keys: 'W A S D · Q E · Shift',
     done: (app) => (app.pinDistance() ?? 1) < 0.15,
     well: 'Close enough to line up.',
   },
   {
     title: 'Line up and grab',
-    body: 'The BORESIGHT camera looks straight out of the tool, and the ALIGN scope says what’s left: the dot is where the pin is, the diamond which way it points. Turn with I K J L to bring the diamond to the middle, move to bring the dot there. Press F to steer by the tool: W then goes straight along its axis. Close in slowly, and when all four checks are green, press Space.',
-    keys: 'I K J L · F · Shift + W · Space',
+    body: 'In the tool camera, turn with I J K L until the pin sits on the crosshair. Press F so W moves along the tool, then creep in with Shift and W. When the crosshair turns green, press Space.',
+    keys: 'I J K L · F · Shift + W · Space',
     done: (app) => app.session.grapple.state === 'latched',
-    well: 'Got it. The latch drew the pin in and locked.',
+    well: 'Got it. The latch pulled the pin in and locked.',
   },
   {
     title: 'Thrusters',
@@ -87,19 +86,19 @@ const LESSONS: Lesson[] = [
     },
     body: (app, stage) =>
       !stage.fired
-        ? 'Wheels only move momentum around inside the spacecraft, and only so fast. Something bigger, like a thruster valve sticking open, outruns them. Watch: one is about to stick…'
+        ? 'Wheels can only soak up so much. Watch what happens when a thruster valve sticks open…'
         : app.session.rcs.enabled
-          ? 'The thrusters have the bus: they fire in pairs that twist without pushing, and stop the spin. They burn propellant to do it, and that’s scored.'
-          : 'The bus is tumbling and the wheels can’t catch it. Press R to switch on the RCS: sixteen small thrusters that push on the spacecraft from outside, and can stop the spin.',
+          ? 'The thrusters fire in pairs that twist without pushing, and stop the spin. They burn fuel, which costs score.'
+          : 'It’s tumbling faster than the wheels can stop. Press R to switch on the thrusters.',
     keys: 'R',
     done: (app, stage) => !!stage.fired && app.session.rcs.enabled && app.session.rcs.mode === 'standby' && app.attitudeDeg() < 1,
-    well: 'Recovered. The wheels hand back once the thrusters have stopped the spin. A real tumble loses no mission now: switch the RCS on.',
+    well: 'Recovered. With the thrusters on, a tumble never has to end a mission.',
   },
   {
     title: 'That’s the physics',
-    body: 'Everything you push pushes back. Wheels store momentum; thrusters throw it away. And slow is smooth: the faster the arm moves, the harder the wheels work. Mission 1 puts it to work: two solar panels to fit.',
+    body: 'Everything pushes back. Wheels store momentum; thrusters throw it away. And slow is smooth. Ready to fix a satellite?',
     actions: (app, finish) => [
-      { label: 'Start Mission 1 ▸', primary: true, onClick: () => app.startMission() },
+      { label: 'Start Mission 1', primary: true, onClick: () => app.startMission() },
       { label: 'Keep flying here', onClick: finish },
     ],
   },
@@ -159,12 +158,12 @@ export class Training {
     const actions: CoachAction[] = lesson.actions
       ? lesson.actions(this.app, this.finish)
       : [
-          ...(this.index > 0 ? [{ label: '◂ Back', onClick: () => this.go(this.index - 1) }] : []),
-          { label: done || !lesson.done ? 'Next ▸' : 'Skip ▸', primary: done || !lesson.done, onClick: () => (last ? this.finish() : this.go(this.index + 1)) },
+          { label: done || !lesson.done ? 'Next' : 'Skip', primary: done || !lesson.done, onClick: () => (last ? this.finish() : this.go(this.index + 1)) },
+          ...(this.index > 0 ? [{ label: 'Back', onClick: () => this.go(this.index - 1) }] : []),
           { label: 'End training', onClick: this.finish },
         ];
     this.coach.show({
-      kicker: `TRAINING · LESSON ${this.index + 1} OF ${LESSONS.length}`,
+      step: `${this.index + 1}/${LESSONS.length}`,
       title: done ? `✓ ${lesson.title}` : lesson.title,
       body: done && lesson.well ? lesson.well : body,
       keys: done ? undefined : lesson.keys,
