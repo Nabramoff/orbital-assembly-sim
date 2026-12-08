@@ -6,11 +6,11 @@ MuJoCo does the physics, compiled to WebAssembly and running entirely in the bro
 
 **Live:** https://nabramoff.github.io/orbital-assembly-sim/
 
-**Status:** the game opens on a landing page: what it's about, how to play, a high-score table, a big Play button, and three things to fly. Behind it, the spacecraft fits a solar panel by itself while the camera circles.
+**Status:** the game opens on a landing page: what it's about, how to play, a big Play button, and three things to fly. Behind it, the spacecraft fits a solar panel by itself while the camera circles.
 
 - **Flight school** ([`?mission=training`](https://nabramoff.github.io/orbital-assembly-sim/?mission=training)) is seven short lessons with a single floating box. They cover how the arm pushes the spacecraft around, what the reaction wheels and the thrusters do about it, and a first grab.
 - **Guided repair** ([`?mission=demo`](https://nabramoff.github.io/orbital-assembly-sim/?mission=demo)). The autopilot fits the first panel of Mission 1 while you watch, step by step, with the keys it's pressing lit up on screen. The second is yours, with tips that follow what you're doing.
-- **Mission 1, solar panel repair** ([`?mission=solar`](https://nabramoff.github.io/orbital-assembly-sim/?mission=solar)). The 150 kg servicer, 400 km above the Gulf of Mexico, has lost the solar panels from both its sides, and two replacements drift alongside. Fit both yourself, against the clock; a finished run goes on the high-score table.
+- **Mission 1, solar panel repair** ([`?mission=solar`](https://nabramoff.github.io/orbital-assembly-sim/?mission=solar)). The 150 kg servicer, 400 km above the Gulf of Mexico, has lost the solar panels from both its sides, and two replacements drift alongside. Fit both yourself, against the clock.
 
 Four more missions are listed as coming soon: debris cleanup, a tumbling satellite, a space-station payload, and docking. Press **Z** to put the whole thing in a real orbit. Every part then feels the small differences in Earth's gravity across the spacecraft, ported from [mjorbit](https://github.com/johnzhang3/mjorbit).
 
@@ -49,7 +49,7 @@ The same keys are drawn on screen. They light up while held, or while the demo w
 | **B** | Show or hide the dashed outline of where the bus started. |
 | **P** | Pause or resume. |
 | **⌫** | Back to the start. |
-| **M** | The menu: missions, how to play and high scores. |
+| **M** | The menu: missions and how to play. |
 | **?** | Every control. |
 
 ## Lining up
@@ -103,7 +103,6 @@ The demo moves:
 - **Score.** 10,000, minus 2 per second, 300 per degree of RMS attitude error, 1 per 4 J of actuator energy, and 40 per N·s of thruster impulse.
   - Most of that energy is the reaction wheels': the faster your moves spin them up, the more every correction costs.
   - The autopilot scores about 9,100.
-  - A finished run goes on a five-place high-score table under your initials, arcade style. The table is kept in your browser (localStorage). Guided and sandbox runs aren't ranked.
 - **Why the panels are taller than they are wide.** Each panel spins slowly about its pin axis, so the pin keeps pointing roughly the same way. A spin is only stable about a body's axis of least or greatest inertia.
   - On a panel wider than tall, the pin axis would be the intermediate one, and the same spin would start flipping it end over end within minutes: the Dzhanibekov, or tennis-racket, effect.
   - Taller than wide, the pin axis has the least inertia, and the pins stay pointing where they started.
@@ -240,8 +239,7 @@ Every file is copied into MuJoCo's in-memory file system before compiling, so `<
 
 ```
 models/          MJCF scene files (hand-editable)
-src/missions.ts  the missions on the landing page, and which one the URL asks for
-src/scores.ts    the high-score table, kept in the browser
+src/missions.ts  the missions on the landing page, which one the URL asks for, and the one you last played
 src/sim/         MuJoCo loading, the session (one step of control + physics), grapple, panel assembly, mission rules and score, level setup, orbital terms, momentum checks, scripted moves, the autopilot
 src/control/     inverse kinematics, motion profile, reaction-wheel attitude hold, RCS thrusters
 src/render/      Three.js view, sky (Earth, atmosphere, stars, sun), materials, body mirror, target gizmo, bay ghost, tool cameras, thruster plumes

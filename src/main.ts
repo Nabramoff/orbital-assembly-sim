@@ -25,8 +25,7 @@ import { TargetGhost } from './render/target';
 import { Boresight, SideCam } from './render/toolCam';
 import { ApproachLine, type ApproachLevel } from './render/approachLine';
 import { Plumes } from './render/plumes';
-import { missionById, missionFromUrl, missionUrl, playable, type MissionSpec } from './missions';
-import { addScore, lastMission, ordinal, pilotName, renameScore, setLastMission, setPilotName, topScores } from './scores';
+import { lastMission, missionById, missionFromUrl, missionUrl, playable, setLastMission, type MissionSpec } from './missions';
 import { KeyboardJog, keysFor } from './ui/teleop';
 import { KeycapBar, MOVE_CLUSTER, TURN_CLUSTER, type Action } from './ui/keycaps';
 import { Coach } from './ui/coach';
@@ -141,7 +140,7 @@ async function main(): Promise<void> {
   let startLevel: ((mission: MissionSpec) => void) | null = null;
   let pending: MissionSpec | null = null;
   let current: MissionSpec | null = null;
-  const remembered = missionById(lastMission());
+  const remembered = lastMission();
   const landing = new Landing(document.getElementById('landing')!, {
     selected: PICKED?.id ?? (remembered && playable(remembered) ? remembered.id : 'training'),
     onPlay: (m) => {
@@ -534,7 +533,7 @@ async function main(): Promise<void> {
     training?.start();
   };
 
-  /** How the run went, over the scene, and the high-score table if it made it. */
+  /** How the run went, over the scene. */
   const showEnd = () => {
     if (!assembly) return;
     const st = mission.stats;
@@ -566,26 +565,11 @@ async function main(): Promise<void> {
       ],
     };
     if (complete && !scored) content.note = 'Sandbox runs aren’t scored.';
-    else if (complete && helped) content.note = 'Demo runs don’t go on the high-score table. Fly Mission 1 for that.';
-    else if (complete) {
-      const entry = { name: pilotName() || 'YOU', score: mission.score(), time: st.time, date: Date.now(), orbit: session.orbit.enabled };
-      const place = addScore('solar', entry);
-      content.note = place === 1 ? 'New high score!' : place > 0 ? `${ordinal(place)} best in this browser.` : `Your best is ${topScores('solar')[0].score.toLocaleString('en-US')}.`;
-      content.noteTone = place === 1 ? 'good' : 'normal';
-      if (place > 0)
-        content.name = {
-          value: entry.name,
-          onChange: (name) => {
-            renameScore('solar', entry.date, name || '---');
-            setPilotName(name);
-          },
-        };
-    }
     endCard.show(content);
   };
 
   window.addEventListener('keydown', (event) => {
-    if (event.target instanceof HTMLInputElement) return; // typing initials
+    if (event.target instanceof HTMLInputElement) return; // typing in a field
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
     if (landing.open) {
       if (landing.key(event)) event.preventDefault();

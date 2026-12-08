@@ -915,41 +915,6 @@ button.kc-action:focus-visible {
   font-weight: 700;
 }
 
-.end-name {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.end-name input {
-  width: 92px;
-  height: 38px;
-  box-sizing: border-box;
-  padding: 0 0 0 0.2em;
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  background: rgba(230, 227, 238, 0.05);
-  color: var(--fg);
-  font: 800 19px/1 var(--display);
-  letter-spacing: 0.2em;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-.end-name input::placeholder {
-  color: var(--faint);
-}
-
-.end-name input:focus {
-  outline: none;
-  border-color: var(--gold);
-  box-shadow: 0 0 0 3px rgba(243, 196, 107, 0.2);
-}
-
 .end-rows {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1096,7 +1061,8 @@ button.kc-action:focus-visible {
   z-index: 20;
   display: grid;
   grid-template-columns: minmax(0, 520px) minmax(0, 1fr) minmax(0, 400px);
-  grid-template-rows: minmax(0, 1fr) auto;
+  /* Never shorter than the menu: on a screen too short for it, the page scrolls instead. */
+  grid-template-rows: 1fr auto;
   column-gap: 32px;
   box-sizing: border-box;
   padding: clamp(24px, 5vh, 56px) clamp(24px, 4vw, 64px) 18px;
@@ -1161,8 +1127,8 @@ button.kc-action:focus-visible {
 
 .ld-mark {
   flex: none;
-  width: 86px;
-  height: 86px;
+  width: clamp(60px, 9.6vh, 86px);
+  height: clamp(60px, 9.6vh, 86px);
   filter: drop-shadow(0 0 22px rgba(110, 140, 255, 0.28));
 }
 
@@ -1177,7 +1143,7 @@ button.kc-action:focus-visible {
   display: flex;
   flex-direction: column;
   margin: 0;
-  font: italic 900 clamp(44px, 5vw, 68px)/0.9 var(--display);
+  font: italic 900 clamp(40px, min(5vw, 7.5vh), 68px)/0.9 var(--display);
   letter-spacing: 0.005em;
   text-transform: uppercase;
   filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.4)) drop-shadow(0 0 28px rgba(243, 196, 107, 0.16));
@@ -1201,11 +1167,18 @@ button.kc-action:focus-visible {
 }
 
 .ld-pitch {
-  max-width: 480px;
-  margin: 0;
+  max-width: 490px;
   color: var(--soft);
   font-size: 15px;
   line-height: 1.55;
+  /* A dark halo keeps the words clear where the spacecraft passes behind them. */
+  text-shadow:
+    0 0 12px rgba(8, 7, 14, 0.9),
+    0 1px 2px rgba(8, 7, 14, 0.7);
+}
+
+.ld-pitch p {
+  margin: 0;
 }
 
 .ld-pitch strong {
@@ -1215,6 +1188,21 @@ button.kc-action:focus-visible {
   font-size: 17px;
   font-weight: 650;
   line-height: 1.4;
+}
+
+/* The physics: what makes it more than a game, set a little apart. */
+.ld-pitch .ld-physics {
+  margin-top: 12px;
+  padding-left: 12px;
+  border-left: 2px solid rgba(243, 196, 107, 0.55);
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.ld-physics b {
+  color: var(--soft);
+  font-weight: 650;
 }
 
 .ld-levels {
@@ -1307,24 +1295,6 @@ button.kc-action:focus-visible {
 
 .ld-level[aria-checked='true'] .ld-level-sum {
   color: var(--soft);
-}
-
-/* The tag, and under Mission 1's the best score so far. */
-.ld-side {
-  display: grid;
-  justify-items: end;
-  gap: 5px;
-}
-
-.ld-best {
-  color: var(--gold);
-  font-size: 12px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.ld-best:empty {
-  display: none;
 }
 
 .ld-tag {
@@ -1494,16 +1464,14 @@ button.kc-action:focus-visible {
   display: none;
 }
 
-/* How to play and high scores. Both tabs share one cell, so the panel keeps its height whichever is showing. */
+/* How to play. */
 .ld-info {
   grid-column: 3;
   grid-row: 1;
   align-self: center;
-  display: grid;
-  grid-template-rows: auto 1fr;
   min-width: 0;
   box-sizing: border-box;
-  padding: 6px 20px 20px;
+  padding: 20px 20px 20px;
   border: 1px solid var(--line);
   border-radius: 20px;
   background: rgba(13, 12, 22, 0.74);
@@ -1512,50 +1480,9 @@ button.kc-action:focus-visible {
   box-shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
 }
 
-.ld-tabs {
-  display: flex;
-  gap: 4px;
-  margin: 10px 0 18px;
-  padding: 4px;
-  border-radius: 12px;
-  background: rgba(230, 227, 238, 0.05);
-}
-
-.ld-tab {
-  flex: 1;
-  height: 34px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.ld-tab:hover {
-  color: var(--fg);
-}
-
-.ld-tab[aria-selected='true'] {
-  background: rgba(230, 227, 238, 0.11);
-  color: var(--fg);
-}
-
-.ld-tab:focus-visible {
-  outline: 2px solid var(--gold);
-  outline-offset: 1px;
-}
-
-.ld-panel {
-  grid-row: 2;
-  grid-column: 1;
-  min-width: 0;
-}
-
-.ld-panel[hidden] {
-  display: block;
-  visibility: hidden;
+.ld-info-title {
+  margin: 0 0 10px;
+  font: 700 19px/1.2 var(--display);
 }
 
 .ld-goal {
@@ -1565,12 +1492,12 @@ button.kc-action:focus-visible {
   line-height: 1.55;
 }
 
-.ld-how .keycaps {
+.ld-info .keycaps {
   flex-wrap: nowrap;
   gap: 10px;
 }
 
-.ld-how .kc-cluster {
+.ld-info .kc-cluster {
   flex: 1;
   padding: 10px 8px 7px;
   background: rgba(230, 227, 238, 0.035);
@@ -1608,90 +1535,6 @@ button.kc-action:focus-visible {
   line-height: 1.45;
 }
 
-.ld-board-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.ld-board-title {
-  font: 700 16px/1.2 var(--display);
-}
-
-.ld-board {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ld-board li {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto 44px 52px;
-  align-items: center;
-  gap: 10px;
-  height: 42px;
-  padding: 0 12px;
-  border-radius: 10px;
-  background: rgba(230, 227, 238, 0.04);
-  font-size: 13px;
-}
-
-.ld-board li:first-child:not(.empty) {
-  background: linear-gradient(90deg, rgba(243, 196, 107, 0.2), rgba(243, 196, 107, 0.05));
-  box-shadow: inset 0 0 0 1px rgba(243, 196, 107, 0.32);
-}
-
-.ld-board .rank {
-  color: var(--muted);
-  font: 800 15px/1 var(--display);
-}
-
-.ld-board li:first-child:not(.empty) .rank {
-  color: var(--gold);
-}
-
-.ld-board .name {
-  overflow: hidden;
-  font: 800 15px/1 var(--display);
-  letter-spacing: 0.14em;
-  text-overflow: ellipsis;
-}
-
-.ld-board .score {
-  font-weight: 700;
-  text-align: right;
-}
-
-.ld-board .time {
-  color: var(--muted);
-  text-align: right;
-}
-
-.ld-board .date {
-  color: var(--faint);
-  font-size: 12px;
-  text-align: right;
-}
-
-.ld-board li.empty {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.ld-board li.empty span {
-  color: var(--faint);
-}
-
-.ld-board-note {
-  margin: 14px 0 0;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-
 .ld-foot {
   grid-column: 1 / -1;
   grid-row: 2;
@@ -1701,14 +1544,28 @@ button.kc-action:focus-visible {
 }
 
 .ld-foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
   text-decoration: none;
-  border-bottom: 1px solid var(--line-strong);
+}
+
+.ld-foot a svg {
+  width: 15px;
+  height: 15px;
 }
 
 .ld-foot a:hover {
   color: var(--fg);
-  border-color: var(--fg);
+}
+
+.ld-foot a:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+  border-radius: 3px;
 }
 
 /* The way in: each part rises into place, one after another. */
@@ -1833,6 +1690,62 @@ body.landing-open #status {
   }
 }
 
+/* Most laptop windows are short: tighten the menu so Play still shows without scrolling. */
+@media (min-width: 900px) and (max-height: 879px) {
+  #landing {
+    padding-top: clamp(18px, 3.5vh, 40px);
+  }
+
+  .ld-main {
+    gap: 16px;
+  }
+
+  .ld-pitch {
+    font-size: 14px;
+  }
+
+  .ld-pitch strong {
+    font-size: 16px;
+  }
+
+  .ld-pitch .ld-physics {
+    margin-top: 10px;
+    font-size: 13px;
+  }
+
+  .ld-levels {
+    gap: 6px;
+  }
+
+  .ld-level {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .ld-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .ld-icon svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .ld-play,
+  .ld-resume {
+    height: 56px;
+  }
+}
+
+/* Shorter still: the row of missions to come gives way first. */
+@media (min-width: 900px) and (max-height: 739px) {
+  .ld-level.ld-locked {
+    display: none;
+  }
+}
+
 /*
  * Phones and tablets upright: one column that scrolls. The name sits over the spacecraft, the rest
  * comes up on a sheet below it, and Play stays pinned to the bottom of the screen.
@@ -1906,10 +1819,6 @@ body.landing-open #status {
     box-shadow: none;
   }
 
-  .ld-tabs {
-    margin-top: 0;
-  }
-
   .ld-foot {
     padding-top: 18px;
     padding-bottom: calc(112px + env(safe-area-inset-bottom));
@@ -1959,7 +1868,7 @@ body.landing-open #status {
     height: 30px;
   }
 
-  .ld-side {
+  .ld-level .ld-tag {
     display: none;
   }
 
@@ -1984,7 +1893,7 @@ body.landing-open #status {
     --cap: 32px;
   }
 
-  .ld-how .kc-cap {
+  .ld-info .kc-cap {
     --cap: 36px;
   }
 }

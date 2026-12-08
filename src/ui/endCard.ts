@@ -1,5 +1,4 @@
 import type { Tone } from './panels';
-import { cleanName } from '../scores';
 
 export interface EndCardAction {
   label: string;
@@ -14,11 +13,9 @@ export interface EndCardContent {
   summary: string;
   /** The big figure, or null when there's no score. */
   score: string | null;
-  /** A line under the score: a new high score, a place in the table, or why it doesn't count. */
+  /** A line under the score, e.g. why there isn't one. */
   note?: string;
   noteTone?: Tone;
-  /** For a run that made the high-score table: the initials it's under, which the player can change. */
-  name?: { value: string; onChange(name: string): void };
   rows: readonly [string, string][];
   actions: readonly EndCardAction[];
 }
@@ -58,28 +55,6 @@ export class EndCard {
       note.dataset.tone = content.noteTone ?? 'normal';
       card.append(note);
     }
-    let input: HTMLInputElement | null = null;
-    if (content.name) {
-      const name = content.name;
-      const field = el('label', 'end-name');
-      input = el('input');
-      input.value = name.value;
-      input.maxLength = 3;
-      input.placeholder = 'AAA';
-      input.autocomplete = 'off';
-      input.spellcheck = false;
-      input.setAttribute('autocapitalize', 'characters');
-      input.addEventListener('input', () => {
-        const clean = cleanName(input!.value);
-        if (input!.value !== clean) input!.value = clean;
-        name.onChange(clean);
-      });
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === 'Escape') input!.blur();
-      });
-      field.append(el('span', '', 'Your initials'), input);
-      card.append(field);
-    }
 
     const rows = el('dl', 'end-rows');
     for (const [label, value] of content.rows) rows.append(el('dt', '', label), el('dd', '', value));
@@ -98,10 +73,6 @@ export class EndCard {
     card.append(actions);
     this.node.replaceChildren(card);
     this.node.hidden = false;
-    if (input) {
-      input.focus();
-      input.select();
-    }
   }
 
   hide(): void {

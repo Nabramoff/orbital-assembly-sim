@@ -44,3 +44,22 @@ export function missionUrl(id: MissionId): string {
   params.set('mission', id);
   return `${window.location.pathname}?${params}`;
 }
+
+const LAST_KEY = 'orbital-assembly:level';
+
+/** The last thing played, selected on the landing page next time. Null if storage is blocked or empty. */
+export function lastMission(): MissionSpec | null {
+  try {
+    return missionById(window.localStorage.getItem(LAST_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export function setLastMission(id: MissionId): void {
+  try {
+    window.localStorage.setItem(LAST_KEY, id);
+  } catch {
+    // Not remembered; nothing else depends on it.
+  }
+}

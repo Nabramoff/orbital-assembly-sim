@@ -1,7 +1,6 @@
 import { MISSIONS, missionById, playable, type MissionId, type MissionSpec } from '../missions';
-import { TABLE_SIZE, topScores } from '../scores';
 import { KeycapBar, MOVE_CLUSTER, TURN_CLUSTER } from './keycaps';
-import { LOCK_ICON, LOGO_MARK, MISSION_ICONS, PLAY_ICON } from './icons';
+import { GITHUB_ICON, LOCK_ICON, LOGO_MARK, MISSION_ICONS, PLAY_ICON } from './icons';
 
 const REPO_URL = 'https://github.com/Nabramoff/orbital-assembly-sim';
 
@@ -24,9 +23,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
   return node;
 }
 
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
-const day = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
 export interface LandingOptions {
   /** What's selected when the page opens. */
   selected: MissionId;
@@ -35,23 +31,18 @@ export interface LandingOptions {
   onResume(): void;
 }
 
-type Tab = 'how' | 'scores';
-
 /**
  * The front page, and the menu: the game's name and what it's about, what you can play (and the
- * missions still to come), how to play, high scores, and a big Play button. On arrival it sits over
- * the spacecraft flying itself; during a run, M brings it back over the paused scene.
+ * missions still to come), how to play, and a big Play button. On arrival it sits over the
+ * spacecraft flying itself; during a run, M brings it back over the paused scene.
  */
 export class Landing {
   private selected: MissionSpec;
   private resumable = false;
   private readonly playable = MISSIONS.filter(playable);
   private readonly rows = new Map<MissionId, HTMLButtonElement>();
-  private readonly best: HTMLElement;
   private readonly resume: HTMLButtonElement;
   private readonly keycaps: KeycapBar;
-  private readonly board: HTMLElement;
-  private readonly tabs = new Map<Tab, { tab: HTMLButtonElement; panel: HTMLElement }>();
 
   constructor(
     private readonly node: HTMLElement,
@@ -68,16 +59,22 @@ export class Landing {
     logo.append(el('span', 'ld-logo-a', 'Orbital'), el('span', 'ld-logo-b', 'Assembly'));
     brand.append(mark, logo);
 
-    const pitch = el('p', 'ld-pitch');
-    pitch.append(
+    const pitch = el('div', 'ld-pitch');
+    const hook = el('p');
+    hook.append(
       el('strong', '', 'Fly a robot arm on a spacecraft floating free above Earth.'),
       ' Every move pushes back: swing the arm and the whole spacecraft turns. Fit new solar panels without sending it into a spin.',
     );
+    const physics = el('p', 'ld-physics');
+    physics.append(
+      el('b', '', 'Real rigid-body physics, running in your browser.'),
+      ' MuJoCo steps the spacecraft a thousand times a second. With nothing to push against, momentum is conserved: the reaction wheels soak up every swing of the arm, and the thrusters burn fuel when the wheels can’t keep up. Switch on orbit and you’re 400 km up, where Earth’s gravity makes loose parts drift and twist.',
+    );
+    pitch.append(hook, physics);
 
     const levels = el('div', 'ld-levels');
     levels.setAttribute('role', 'radiogroup');
     levels.setAttribute('aria-label', 'What to play');
-    this.best = el('span', 'ld-best');
     for (const m of this.playable) {
       const row = el('button', 'ld-level');
       row.type = 'button';
@@ -86,10 +83,7 @@ export class Landing {
       icon.innerHTML = MISSION_ICONS[m.id];
       const text = el('span', 'ld-level-text');
       text.append(el('span', 'ld-level-title', m.title), el('span', 'ld-level-sum', m.summary));
-      const side = el('span', 'ld-side');
-      side.append(el('span', 'ld-tag', m.tag));
-      if (m.id === 'solar') side.append(this.best);
-      row.append(icon, text, side);
+      row.append(icon, text, el('span', 'ld-tag', m.tag));
       row.addEventListener('click', () => this.select(m));
       row.addEventListener('dblclick', () => this.play());
       this.rows.set(m.id, row);
@@ -121,47 +115,35 @@ export class Landing {
     actions.append(play, this.resume);
     main.append(brand, pitch, levels, actions);
 
-    // ---- How to play and high scores, in tabs
+    // ---- How to play
     const info = el('aside', 'ld-info');
-    const tablist = el('div', 'ld-tabs');
-    tablist.setAttribute('role', 'tablist');
-    const how = el('section', 'ld-panel ld-how');
-    this.board = el('section', 'ld-panel ld-scores');
-    for (const [id, label, panel] of [
-      ['how', 'How to play', how],
-      ['scores', 'High scores', this.board],
-    ] as const) {
-      const tab = el('button', 'ld-tab', label);
-      tab.type = 'button';
-      tab.setAttribute('role', 'tab');
-      tab.addEventListener('click', () => this.showTab(id));
-      panel.setAttribute('role', 'tabpanel');
-      this.tabs.set(id, { tab, panel });
-      tablist.append(tab);
-    }
-
-    how.append(el('p', 'ld-goal', 'Grab each new panel by its pin, carry it to its bay and ease it in. Hit anything faster than 5 cm/s and the run is over.'));
-    this.keycaps = new KeycapBar(how, { clusters: [MOVE_CLUSTER, TURN_CLUSTER], actions: [] });
+    info.setAttribute('aria-label', 'How to play');
+    info.append(
+      el('h2', 'ld-info-title', 'How to play'),
+      el('p', 'ld-goal', 'Grab each new panel by its pin, carry it to its bay and ease it in. Hit anything faster than 5 cm/s and the run is over.'),
+    );
+    this.keycaps = new KeycapBar(info, { clusters: [MOVE_CLUSTER, TURN_CLUSTER], actions: [] });
     const keys = el('dl', 'ld-keys');
     for (const [key, what] of KEYS) {
       const dt = el('dt');
       dt.append(el('kbd', '', key));
       keys.append(dt, el('dd', '', what));
     }
-    how.append(keys, el('p', 'ld-tip', 'Slow is smooth: the faster the arm moves, the more the spacecraft swings.'));
-    info.append(tablist, how, this.board);
+    info.append(keys, el('p', 'ld-tip', 'Slow is smooth: the faster the arm moves, the more the spacecraft swings.'));
 
     const foot = el('footer', 'ld-foot');
-    const link = el('a', '', 'Source on GitHub');
+    const link = el('a');
     link.href = REPO_URL;
     link.target = '_blank';
     link.rel = 'noopener';
-    foot.append('Real rigid-body physics by MuJoCo, running in your browser. ', link);
+    link.innerHTML = GITHUB_ICON;
+    link.append('Source');
+    link.title = 'The source on GitHub';
+    foot.append(link);
 
     node.replaceChildren(veil, main, info, foot);
     this.selected = this.playable[0];
     this.select(missionById(options.selected) ?? this.playable[0]);
-    this.showTab('how');
   }
 
   get open(): boolean {
@@ -174,7 +156,6 @@ export class Landing {
     this.resume.hidden = !resumable;
     const pick = selected && missionById(selected);
     if (pick && playable(pick)) this.select(pick);
-    this.refreshScores();
     this.node.hidden = false;
     document.body.classList.add('landing-open');
     // Replay the entrance.
@@ -227,37 +208,5 @@ export class Landing {
       row.tabIndex = on ? 0 : -1;
       if (on && focus) row.focus();
     }
-  }
-
-  private showTab(id: Tab): void {
-    if (id === 'scores') this.refreshScores();
-    for (const [key, { tab, panel }] of this.tabs) {
-      tab.setAttribute('aria-selected', String(key === id));
-      panel.hidden = key !== id;
-    }
-  }
-
-  private refreshScores(): void {
-    const entries = topScores('solar');
-    this.best.textContent = entries.length ? `Best ${entries[0].score.toLocaleString('en-US')}` : '';
-    const head = el('div', 'ld-board-head');
-    head.append(el('span', 'ld-board-title', 'Solar panel repair'), el('span', 'ld-tag', 'Mission 1'));
-    // Arcade style: every place on the table is there, the empty ones waiting.
-    const board = el('ol', 'ld-board');
-    for (let i = 0; i < TABLE_SIZE; i++) {
-      const e = entries[i];
-      const line = el('li', e ? '' : 'empty');
-      if (e?.orbit) line.title = 'Flown in orbit';
-      line.append(
-        el('span', 'rank', String(i + 1)),
-        el('span', 'name', e ? e.name || '---' : '---'),
-        el('span', 'score', e ? e.score.toLocaleString('en-US') : '—'),
-        el('span', 'time', e ? clock(e.time) : ''),
-        el('span', 'date', e ? day(e.date) : ''),
-      );
-      board.append(line);
-    }
-    const note = entries.length ? 'Scores are kept in this browser.' : 'No scores yet: finish Mission 1 to set the first.';
-    this.board.replaceChildren(head, board, el('p', 'ld-board-note', note));
   }
 }
