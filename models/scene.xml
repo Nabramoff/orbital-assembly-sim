@@ -8,7 +8,7 @@
     materials.xml  surface finishes (gold and silver insulation foil, solar cells, paint...)
     defaults.xml   joint friction, damping, rotor inertia, servo gains and torque limits
     servicer.xml   the bus, its reaction wheels, RCS thruster pods, panel bays and the arm mount
-    arm.xml        the 7-joint arm and its latching end effector
+    arm.xml        the 7-joint arm and its clamshell end effector
     payload.xml    a free-floating payload with a grapple fixture
     actuators.xml  arm servos and wheel motors (the RCS thrusters push through xfrc_applied)
 

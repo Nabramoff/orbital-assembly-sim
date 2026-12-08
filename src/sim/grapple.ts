@@ -72,7 +72,7 @@ export function findGrappleTargets(mj: Mujoco, model: MjModel): GrappleTarget[] 
 }
 
 /**
- * The latching end effector. Inside the capture envelope of a target, `capture` starts drawing in:
+ * The clamshell end effector. Inside the capture envelope of a target, `capture` starts drawing in:
  * the arm steers the tool to the seated pose (pin knob at the seat, axes lined up, roll kept as
  * captured), following the pin as it drifts. Once seated, that target's weld switches on at the pose
  * the bodies are actually in, so it never has to drag anything into place.

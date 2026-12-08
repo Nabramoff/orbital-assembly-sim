@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Pose } from '../sim/session';
+import { Clamshell } from './clamshell';
 import { MAIN_ONLY_LAYER, mainCameraOnly } from './view';
 
 const ACCENT = 0x9fb4ff;
@@ -9,7 +10,7 @@ const ACCENT = 0x9fb4ff;
 /**
  * The tool target: a translucent end effector drawn where the tool should go, with handles to drag
  * it: arrows to move it (world axes) and rings to turn it (the tool's own axes), both at once. Its
- * origin is the tool point; the canister sits behind it, as on the real arm.
+ * origin is the tool point; the jaws sit behind it, as on the real arm, and open and shut with them.
  */
 export class TargetGhost {
   readonly object = new THREE.Group();
@@ -19,23 +20,23 @@ export class TargetGhost {
   private readonly turn: TransformControls;
   private dragging = false;
   private on = true;
+  private readonly jaws: Clamshell;
 
   constructor(camera: THREE.Camera, dom: HTMLElement, scene: THREE.Scene, orbit: OrbitControls) {
-    const material = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.18, depthWrite: false });
-    const canister = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 32, 1, true).rotateX(Math.PI / 2), material);
-    canister.position.z = -0.06;
-    const rim = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 32).rotateX(Math.PI / 2), 30),
-      new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.7, toneMapped: false }),
-    );
-    rim.position.z = -0.06;
+    const material = new THREE.MeshBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide });
+    const lines = new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.7, toneMapped: false });
+    this.jaws = new Clamshell({ shell: material, lining: material, frame: material, metal: material, ram: material }, { detail: false, lines });
+    this.jaws.object.position.z = -0.17; // built in the last link's frame, where the tool point is at z = 0.17
+    this.jaws.object.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = o.receiveShadow = false;
+    });
     // The approach axis: a short line out of the tool point.
     const axis = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0.12)]),
       new THREE.LineDashedMaterial({ color: ACCENT, dashSize: 0.015, gapSize: 0.01, toneMapped: false }),
     );
     axis.computeLineDistances();
-    this.object.add(canister, rim, axis);
+    this.object.add(this.jaws.object, axis);
     scene.add(this.object);
     mainCameraOnly(this.object);
 
@@ -73,6 +74,11 @@ export class TargetGhost {
     };
     this.move = handles('translate', 0.55);
     this.turn = handles('rotate', 0.8);
+  }
+
+  /** Opens or shuts the ghost's jaws (0 shut, 1 open), to match the real ones. */
+  set open(value: number) {
+    this.jaws.open = value;
   }
 
   /** Shows the target pose, unless the player is dragging it. */

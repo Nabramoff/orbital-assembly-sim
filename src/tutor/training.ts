@@ -68,7 +68,7 @@ const LESSONS: Lesson[] = [
     body: 'In the tool camera, turn with I J K L until the pin sits on the crosshair. Press F so W moves along the tool, then creep in with Shift and W. When the crosshair turns green, press Space.',
     keys: 'I J K L · F · Shift + W · Space',
     done: (app) => app.session.grapple.state === 'latched',
-    well: 'Got it. The latch pulled the pin in and locked.',
+    well: 'Got it. The jaws pulled the pin in and clamped shut.',
   },
   {
     title: 'Thrusters',

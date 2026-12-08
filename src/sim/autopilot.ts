@@ -256,7 +256,7 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: 'Grab',
     keys: 'Space',
-    note: 'The latch draws the pin in and locks it.',
+    note: 'The jaws close on the pin and clamp it.',
     done: held,
     timeout: 20,
   });
@@ -296,7 +296,7 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
     timeout: 60,
   });
 
-  // The latch let go of the grip: off the pin along the tool's axis, then away from the side.
+  // The jaws let go of the pin: off the pin along the tool's axis, then away from the side.
   legs.push({
     caption: 'Latched! Back off the pin',
     keys: 'F · S',

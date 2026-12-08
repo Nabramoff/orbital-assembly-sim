@@ -19,6 +19,7 @@ import { DEFAULT_ATTITUDE } from './control/attitude';
 import { createView, mainCameraOnly } from './render/view';
 import { hardwareMaterials } from './render/materials';
 import { BodyMirror } from './render/bodies';
+import { Clamshell, jawTarget } from './render/clamshell';
 import { boxGhost } from './render/ghost';
 import { SlotGhost, type SlotLevel } from './render/slotGhost';
 import { TargetGhost } from './render/target';
@@ -193,9 +194,19 @@ async function main(): Promise<void> {
       starCatalog: 'stars.json',
     },
   });
-  const bodies = new BodyMirror(mj, model, { frames: { bus: 0.9, link7: 0.22 }, materials: hardwareMaterials() });
+  const materials = hardwareMaterials();
+  const bodies = new BodyMirror(mj, model, { frames: { bus: 0.9, link7: 0.22 }, materials });
   view.scene.add(bodies.root);
   for (const name of ['bus', 'link7']) bodies.group(name).children.filter((c) => c.type === 'LineSegments').forEach(mainCameraOnly);
+  // The end effector's jaws, on the last link: drawn here, held shut or open by the grapple's state.
+  const jaws = new Clamshell({
+    shell: materials.gold_anodized,
+    lining: materials.red_paint,
+    frame: materials.anodized_dark,
+    metal: materials.aluminum,
+    ram: materials.red_paint,
+  });
+  bodies.group('link7').add(jaws.object);
   bodies.showFrames = false;
   const busGhost = boxGhost(servicer.busHalfSize);
   view.scene.add(busGhost);
@@ -817,7 +828,7 @@ async function main(): Promise<void> {
 
     armPanel.setBadge(session.script ? `${Math.round(session.script.run.progress(data.time) * 100)}%` : session.pilot ? 'Autopilot' : '', session.pilot ? 'warn' : 'muted');
     if (grapple.state === 'latched') armPanel.set('grapple', 'Latched', 'good');
-    else if (grapple.state === 'drawing') armPanel.set('grapple', 'Drawing in', 'good');
+    else if (grapple.state === 'drawing') armPanel.set('grapple', 'Closing', 'good');
     else armPanel.set('grapple', approach?.ready ? 'Ready' : 'Open', approach?.ready ? 'good' : 'normal');
     const held = grapple.state !== 'open' ? targetName(grapple.active) : '';
     armPanel.setLabel('approach', held ? 'Holding' : 'Pin');
@@ -927,6 +938,10 @@ async function main(): Promise<void> {
     }
 
     bodies.sync(data);
+    // The jaws swing (about 0.4 s end to end), closing as the latch draws a ball in.
+    const ballToSeat = grapple.state === 'drawing' ? vnorm(vsub(readV3(data.site_xpos, 3 * grapple.targets[grapple.active].fixture), readV3(data.site_xpos, 3 * servicer.seatSite))) : 0;
+    jaws.open += THREE.MathUtils.clamp(jawTarget(grapple.state, ballToSeat) - jaws.open, -2.5 * elapsed, 2.5 * elapsed);
+    target.open = jaws.open;
     target.show(session.target);
     target.object.visible = !attract;
     busGhost.visible = outline && !attract;

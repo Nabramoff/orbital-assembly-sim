@@ -51,11 +51,14 @@
                 <joint name="j7" class="joint_small" axis="0 0 1"/>
                 <geom class="housing" fromto="0 0 0 0 0 0.06" size="0.05" mass="1"/>
                 <!--
-                  Latching end effector: a canister that swallows a grapple pin. "tool" is the
-                  capture point at its mouth (and the point the IK steers); "seat" is where a
-                  captured pin ends up once the latch draws it in. Both z axes point out of the tool.
+                  Clamshell end effector: two cupped jaws that swing in on hinges and shut round a
+                  grapple pin's ball, each driven by a ram. "tool" is the capture point just in
+                  front of the shut jaws (and the point the IK steers); "seat" is where a captured
+                  ball's centre ends up once the latch draws it in. Both z axes point out of the tool.
+                  The jaws are drawn by src/render/clamshell.ts; this hidden cylinder carries their
+                  mass and stands in for the shut jaws and rams in collisions.
                 -->
-                <geom name="effector" class="effector" fromto="0 0 0.06 0 0 0.16" size="0.07" mass="1.5"/>
+                <geom name="effector" class="effector" fromto="0 0 0.06 0 0 0.16" size="0.07" mass="1.5" group="3"/>
                 <site name="tool" pos="0 0 0.17" size="0.012"/>
                 <site name="seat" pos="0 0 0.12" size="0.008"/>
               </body>

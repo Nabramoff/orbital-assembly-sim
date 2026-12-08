@@ -1,8 +1,8 @@
 <mujoco>
   <default>
     <!--
-      Collision bits: structure is 1, the end-effector canister 2, grapple pins 4. Structure touches
-      everything; the canister and pins skip each other, so a pin can slide into the canister.
+      Collision bits: structure is 1, the end effector 2, grapple pins 4. Structure touches
+      everything; the end effector and pins skip each other, so a pin's ball can go into the jaws.
     -->
     <geom contype="1" conaffinity="7" condim="3" friction="0.6 0.005 0.0001"/>
 

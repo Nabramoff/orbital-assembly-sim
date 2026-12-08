@@ -138,7 +138,7 @@ export class Level1Tutor {
     const label = slot.label;
     const latch = assembly.config.latch;
     if (assembly.phase === 'seating') return { title: 'Latching…', body: `The bay is pulling ${label} in. Hold still.`, tone: 'good' };
-    if (grapple.state === 'drawing') return { title: 'Grabbing…', body: 'The latch is drawing the pin in.', tone: 'good' };
+    if (grapple.state === 'drawing') return { title: 'Grabbing…', body: 'The jaws are closing on the pin.', tone: 'good' };
     if (assembly.holdingNext() && a) {
       if (a.distance > 0.4)
         return {
