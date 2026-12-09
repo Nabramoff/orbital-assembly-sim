@@ -106,6 +106,66 @@ export class Toast {
   }
 }
 
+/**
+ * A big message for a moment, for news that mustn't be missed: a grab the jaws couldn't make, and
+ * why. `place` keeps it beside a point on the screen. Every `show` pops it in again, so pressing
+ * again shakes it again.
+ */
+export class Callout {
+  private timer = 0;
+  private readonly card: HTMLElement;
+  private width = 0;
+  private height = 0;
+
+  constructor(private readonly node: HTMLElement) {
+    this.card = el('div', 'callout-card');
+    node.replaceChildren(this.card);
+  }
+
+  get visible(): boolean {
+    return !this.node.hidden;
+  }
+
+  show(title: string, detail = '', tone: Tone = 'warn', ms = 2600): void {
+    this.card.replaceChildren(el('div', 'callout-title', title));
+    if (detail) this.card.append(el('div', 'callout-detail', detail));
+    this.node.dataset.tone = tone;
+    this.card.style.setProperty('--life', `${ms}ms`);
+    this.node.hidden = false;
+    this.card.classList.remove('pop');
+    this.width = this.node.offsetWidth; // (measuring also restarts the animation)
+    this.height = this.node.offsetHeight;
+    this.card.classList.add('pop');
+    clearTimeout(this.timer);
+    this.timer = window.setTimeout(() => this.hide(), ms);
+  }
+
+  hide(): void {
+    clearTimeout(this.timer);
+    this.node.hidden = true;
+    this.card.classList.remove('pop');
+  }
+
+  /**
+   * Centres it over a point on the screen (CSS pixels), `clear` pixels above it, or as far below
+   * when there's no room above; never higher than `ceiling`. With no point, it sits high in the
+   * middle.
+   */
+  place(point: { x: number; y: number; clear: number } | null, ceiling: number): void {
+    const margin = 12;
+    let left = (window.innerWidth - this.width) / 2;
+    let top = window.innerHeight * 0.28;
+    if (point) {
+      left = point.x - this.width / 2;
+      top = point.y - point.clear - this.height;
+      if (top < ceiling) top = point.y + point.clear;
+    }
+    left = Math.min(Math.max(left, margin), window.innerWidth - this.width - margin);
+    top = Math.min(Math.max(top, ceiling), window.innerHeight - this.height - margin);
+    this.node.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+  }
+}
+
 /** The controls reference, shown over the scene. */
 export class Help {
   constructor(

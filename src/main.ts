@@ -33,7 +33,7 @@ import { Coach } from './ui/coach';
 import { Landing } from './ui/landing';
 import { EndCard, type EndCardContent } from './ui/endCard';
 import { ScreenLabels } from './ui/labels';
-import { Help, Panel, Toast, fixed, sci, type Tone } from './ui/panels';
+import { Callout, Help, Panel, Toast, fixed, sci, type Tone } from './ui/panels';
 import { Training } from './tutor/training';
 import { Level1Tutor, type Level1App } from './tutor/level1';
 
@@ -292,6 +292,7 @@ async function main(): Promise<void> {
   const perf = document.getElementById('perf')!;
   perf.hidden = !DEBUG;
   const toast = new Toast(document.getElementById('toast')!);
+  const callout = new Callout(document.getElementById('callout')!);
   const help = new Help(document.getElementById('help')!, HELP);
   const endCard = new EndCard(document.getElementById('endcard')!);
 
@@ -308,6 +309,8 @@ async function main(): Promise<void> {
   let lastNext = 0;
   let lastPhase: AssemblyPhase = 'assembling';
   let lastState: MissionState = 'running';
+  /** When a grab last came up empty (ms): the jaws snap shut on nothing, then swing open again. */
+  let missAt = -Infinity;
 
   /** Mission 1 is over (complete or failed): the arm no longer takes orders. */
   const runOver = () => !!assembly && mission.state !== 'running';
@@ -407,29 +410,36 @@ async function main(): Promise<void> {
     lastNext = 0;
     lastPhase = 'assembling';
     lastState = 'running';
+    missAt = -Infinity;
+    callout.hide();
     tutor?.reset();
     training?.restartLesson();
   };
 
-  /** Why a grab didn't happen, and what would make it. */
-  const notReady = (a: Approach): string => {
+  /** Why a grab didn't happen, and what would make it: a headline and the numbers. */
+  const notReady = (a: Approach | null): [string, string] => {
     const e = CAPTURE_ENVELOPE;
-    if (a.distance > e.distance) return `Too far: ${fixed(a.distance * 100, 1)} cm. Get within ${e.distance * 100} cm.`;
-    if (a.angleDeg > e.angleDeg) return `Not lined up: ${fixed(a.angleDeg, 1)}° off the pin. Get within ${e.angleDeg}°.`;
-    if (a.speed > e.speed) return `Too fast: ${fixed(a.speed * 100, 1)} cm/s. Slow to under ${e.speed * 100} cm/s.`;
-    return `Turning too fast: ${fixed(a.rateDeg, 1)}°/s. Slow to under ${e.rateDeg}°/s.`;
+    if (!a) return ['Nothing in reach', ''];
+    if (a.distance > e.distance) return ['Too far to grab', `${fixed(a.distance * 100, 1)} cm from the pin. Get within ${e.distance * 100} cm.`];
+    if (a.angleDeg > e.angleDeg) return ['Not lined up', `${fixed(a.angleDeg, 1)}° off the pin. Get within ${e.angleDeg}°.`];
+    if (a.speed > e.speed) return ['Moving too fast', `${fixed(a.speed * 100, 1)} cm/s. Slow to under ${e.speed * 100} cm/s.`];
+    return ['Turning too fast', `${fixed(a.rateDeg, 1)}°/s. Slow to under ${e.rateDeg}°/s.`];
   };
 
   const grab = () => {
     if (runOver()) return;
     tutor?.takeOver();
     const result = session.grab();
-    if (result === 'drawing') toast.say(`Got ${theTarget(grapple.active)}.`, 'good');
-    else if (result === 'released') toast.say('Released.');
+    if (result === 'drawing') {
+      callout.hide();
+      toast.say(`Got ${theTarget(grapple.active)}.`, 'good');
+    } else if (result === 'released') toast.say('Released.');
     else if (result === 'busy') toast.say(assembly?.phase === 'seating' ? 'The bay latch has it.' : 'Still drawing in.');
     else {
-      const a = grapple.approach(data);
-      toast.say(a ? notReady(a) : 'Nothing in reach.', 'warn');
+      // The jaws snap shut anyway, on nothing, and the callout says why.
+      missAt = performance.now();
+      callout.show(...notReady(grapple.approach(data)));
+      placeCallout();
     }
   };
   const setHold = (on: boolean) => {
@@ -867,6 +877,24 @@ async function main(): Promise<void> {
     labels.end();
   };
 
+  const calloutAt = new THREE.Vector3();
+  const calloutUp = new THREE.Vector3();
+  /** The callout goes just above the jaws (below, if there's no room), clear of their snap. */
+  const placeCallout = () => {
+    if (!callout.visible) return;
+    const ceiling = top.getBoundingClientRect().bottom + 12;
+    const camera = view.camera;
+    const at = calloutAt.fromArray(readV3(data.site_xpos, 3 * servicer.seatSite));
+    // The open jaws reach about 10 cm from their middle: that far on screen, and a little more.
+    const up = calloutUp.set(0, 0.1, 0).applyQuaternion(camera.quaternion).add(at).project(camera);
+    at.project(camera);
+    if (at.z > 1) return callout.place(null, ceiling); // behind the camera
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const clear = Math.max(40, Math.hypot(((up.x - at.x) * w) / 2, ((up.y - at.y) * h) / 2) + 24);
+    callout.place({ x: ((at.x + 1) / 2) * w, y: ((1 - at.y) / 2) * h, clear }, ceiling);
+  };
+
   /**
    * The side view: square to whatever is being lined up, and to the main view, so it shows the
    * distance the main view can't. Lining up a grab, the pin's axis is up the picture; carrying a
@@ -938,9 +966,12 @@ async function main(): Promise<void> {
     }
 
     bodies.sync(data);
-    // The jaws swing (about 0.4 s end to end), closing as the latch draws a ball in.
+    // The jaws swing (about 0.4 s end to end), closing as the latch draws a ball in. A grab that
+    // wasn't allowed snaps them shut on nothing, three times as fast, and they swing open again.
     const ballToSeat = grapple.state === 'drawing' ? vnorm(vsub(readV3(data.site_xpos, 3 * grapple.targets[grapple.active].fixture), readV3(data.site_xpos, 3 * servicer.seatSite))) : 0;
-    jaws.open += THREE.MathUtils.clamp(jawTarget(grapple.state, ballToSeat) - jaws.open, -2.5 * elapsed, 2.5 * elapsed);
+    const snapping = grapple.state === 'open' && now - missAt < 260;
+    const swing = (snapping ? 7.5 : 2.5) * elapsed;
+    jaws.open += THREE.MathUtils.clamp((snapping ? 0 : jawTarget(grapple.state, ballToSeat)) - jaws.open, -swing, swing);
     target.open = jaws.open;
     target.show(session.target);
     target.object.visible = !attract;
@@ -978,6 +1009,7 @@ async function main(): Promise<void> {
     view.follow(focus.set(com[0] + o[0], com[1] + o[1], com[2] + o[2]));
     view.render();
     updateGuides(alignment);
+    placeCallout();
     if (cams !== 'off' && !landing.open) {
       boresight.update();
       view.renderInset(boresight.camera, insets.boresight);

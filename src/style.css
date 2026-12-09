@@ -680,6 +680,90 @@ button.kc-action:focus-visible {
   }
 }
 
+/* ---- Callout, beside the jaws: a grab they couldn't make, and why. Big, and only for a moment.
+   main.ts moves it to stay clear of the jaws, so their snap shows. */
+
+#callout {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  max-width: calc(100vw - 2 * var(--edge));
+  pointer-events: none;
+}
+
+#callout[hidden] {
+  display: none;
+}
+
+.callout-card {
+  box-sizing: border-box;
+  padding: 12px 26px 14px;
+  border: 2px solid currentColor;
+  border-radius: 16px;
+  background: rgba(13, 12, 22, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 0 34px -10px currentColor,
+    0 18px 50px -18px rgba(0, 0, 0, 0.85);
+  text-align: center;
+}
+
+.callout-title {
+  padding-right: 0.1em; /* the italic's overhang */
+  font: italic 900 clamp(26px, 4vw, 36px) / 1.05 var(--display);
+  text-transform: uppercase;
+}
+
+.callout-detail {
+  margin-top: 6px;
+  color: var(--fg);
+  font-size: clamp(14px, 1.7vw, 16px);
+  font-weight: 600;
+}
+
+.callout-card.pop {
+  animation:
+    callout-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1) both,
+    callout-life var(--life, 2.6s) linear both;
+}
+
+/* In a size too big, then a shake of the head. */
+@keyframes callout-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  28% {
+    transform: scale(1.08);
+  }
+  42% {
+    transform: translateX(-12px);
+  }
+  56% {
+    transform: translateX(10px);
+  }
+  70% {
+    transform: translateX(-6px);
+  }
+  84% {
+    transform: translateX(3px);
+  }
+}
+
+@keyframes callout-life {
+  0% {
+    opacity: 0;
+  }
+  4%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 /* ---- Camera insets, bottom right: the side view and the tool camera */
 
 /*
@@ -1596,7 +1680,7 @@ button.kc-action:focus-visible {
 }
 
 /* While the landing page is up, it's the only thing over the scene. */
-body.landing-open :is(#hud-left, #hud-right, #top, #dock, #labels, #perf, #endcard, #help) {
+body.landing-open :is(#hud-left, #hud-right, #top, #callout, #dock, #labels, #perf, #endcard, #help) {
   display: none;
 }
 
@@ -2036,5 +2120,9 @@ body.landing-open #status {
   #landing *::after,
   .end-card {
     animation: none !important;
+  }
+
+  .callout-card.pop {
+    animation: callout-life var(--life, 2.6s) linear both;
   }
 }
