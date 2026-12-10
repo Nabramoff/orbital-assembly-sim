@@ -158,7 +158,7 @@ export class Level1Tutor {
     if (!approach || approach.distance > 0.32)
       return { title: `Fly to ${label}’s pin`, body: 'Stop about 25 cm out. The line from the tool points at it.', keys: 'W A S D · Q E' };
     if (approach.angleDeg > 12) return { title: 'Point the tool down the pin', body: 'Turn until the pin sits on the tool camera’s crosshair.', keys: 'I K · J L' };
-    if (approach.distance > 0.04) return { title: 'Close in slowly', body: 'Press F to steer along the tool, then hold Shift and W.', keys: 'F · Shift + W' };
+    if (approach.distance > 0.04) return { title: 'Close in slowly', body: 'Press F to steer along the tool, then hold Shift and W until the ball is in the flashing ring.', keys: 'F · Shift + W' };
     if (!approach.ready) return { title: 'Steady…', body: 'Slow down to under 3 cm/s.' };
     return { title: 'Press Space to grab', keys: 'Space', tone: 'good' };
   }

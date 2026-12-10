@@ -18,6 +18,8 @@ interface Lesson {
   title: string;
   body: string | ((app: TrainingApp, stage: Stage) => string);
   keys?: string;
+  /** About putting the target on the pin: the target flashes to show where the pin goes. */
+  pin?: boolean;
   /** Sets the stage when the lesson starts. */
   enter?(app: TrainingApp, stage: Stage): void;
   /** Runs every frame while the lesson is on. */
@@ -57,15 +59,17 @@ const LESSONS: Lesson[] = [
   },
   {
     title: 'Fly the arm',
+    pin: true,
     enter: (app) => app.setHold(true),
-    body: 'W A S D and Q E move the blue target, and the arm follows it. Hold Shift to go slow. Bring the tool within 15 cm of the pin on top of the box.',
+    body: 'W A S D and Q E move the flashing target, and the arm follows it. Hold Shift to go slow. Bring the tool within 15 cm of the pin on top of the box.',
     keys: 'W A S D · Q E · Shift',
     done: (app) => (app.pinDistance() ?? 1) < 0.15,
     well: 'Close enough to line up.',
   },
   {
     title: 'Line up and grab',
-    body: 'In the tool camera, turn with I J K L until the pin sits on the crosshair. Press F so W moves along the tool, then creep in with Shift and W. When the crosshair turns green, press Space.',
+    pin: true,
+    body: 'In the tool camera, turn with I J K L until the pin sits on the crosshair. Press F so W moves along the tool, then creep in with Shift and W until the ball is in the flashing ring. When the crosshair turns green, press Space.',
     keys: 'I J K L · F · Shift + W · Space',
     done: (app) => app.session.grapple.state === 'latched',
     well: 'Got it. The jaws pulled the pin in and clamped shut.',
@@ -118,6 +122,11 @@ export class Training {
 
   get active(): boolean {
     return !this.finished;
+  }
+
+  /** The lesson on now is about putting the target on the pin. */
+  get pinLesson(): boolean {
+    return !this.finished && !!LESSONS[this.index].pin;
   }
 
   start(): void {

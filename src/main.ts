@@ -199,13 +199,7 @@ async function main(): Promise<void> {
   view.scene.add(bodies.root);
   for (const name of ['bus', 'link7']) bodies.group(name).children.filter((c) => c.type === 'LineSegments').forEach(mainCameraOnly);
   // The end effector's jaws, on the last link: drawn here, held shut or open by the grapple's state.
-  const jaws = new Clamshell({
-    shell: materials.gold_anodized,
-    lining: materials.red_paint,
-    frame: materials.anodized_dark,
-    metal: materials.aluminum,
-    ram: materials.red_paint,
-  });
+  const jaws = new Clamshell({ shell: materials.gold_anodized, lining: materials.red_paint, frame: materials.anodized_dark });
   bodies.group('link7').add(jaws.object);
   bodies.showFrames = false;
   const busGhost = boxGhost(servicer.busHalfSize);
@@ -877,6 +871,13 @@ async function main(): Promise<void> {
     labels.end();
   };
 
+  /** The tutorial is taking the player to a pin: the target flashes, to show where the pin goes. */
+  const guidingToPin = () => {
+    if (attract || landing.open || runOver() || grapple.state !== 'open') return false;
+    if (training) return training.pinLesson;
+    return !!tutor && (tutor.stage === 'demo' || tutor.tips);
+  };
+
   const calloutAt = new THREE.Vector3();
   const calloutUp = new THREE.Vector3();
   /** The callout goes just above the jaws (below, if there's no room), clear of their snap. */
@@ -972,8 +973,8 @@ async function main(): Promise<void> {
     const snapping = grapple.state === 'open' && now - missAt < 260;
     const swing = (snapping ? 7.5 : 2.5) * elapsed;
     jaws.open += THREE.MathUtils.clamp((snapping ? 0 : jawTarget(grapple.state, ballToSeat)) - jaws.open, -swing, swing);
-    target.open = jaws.open;
     target.show(session.target);
+    target.highlight(guidingToPin() ? now / 1000 : null);
     target.object.visible = !attract;
     busGhost.visible = outline && !attract;
     const showHandles = handlesWanted && !session.pilot && !runOver() && !landing.open;
