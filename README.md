@@ -4,7 +4,7 @@ A browser-based zero-gravity robotics simulator: fly a robot arm on a free-float
 
 MuJoCo does the physics, compiled to WebAssembly and running entirely in the browser. Three.js draws it. No server.
 
-**Live:** https://nabramoff.github.io/orbital-assembly-sim/
+**Live:** https://nabramoff.github.io/orbital-assembly-sim/ (it asks for a password first; see [Deploy](#deploy))
 
 **Status:** the game opens on a landing page: what it's about, how to play, a big Play button, and three things to fly. Behind it, the spacecraft fits a solar panel by itself while the camera circles.
 
@@ -23,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:5173 for the landing page, or go straight in with http://localhost:5173/?mission=training, `?mission=demo` or `?mission=solar`. Drag empty space to orbit the camera, scroll to zoom.
+Then open http://localhost:5173 for the landing page, or go straight in with http://localhost:5173/?mission=training, `?mission=demo` or `?mission=solar`. Drag empty space to orbit the camera, scroll to zoom. The first time, it asks for the site's password.
 
 The tool target is a translucent tube showing where the jaws should go, with a ring at its front where a pin's ball has to be for a grab. The arm steers the real jaws onto it at its own pace. While a lesson or tip is taking you to a pin, the target flashes gold and a ripple spreads from the ring, to show where the pin goes. Move the target with the keys, or drag its arrows (to move) and rings (to turn). Line the tool up on a pin and grab. Press **?** in the app for the full list, or **M** for the menu.
 
@@ -154,6 +154,12 @@ LEVEL1_LOG=1 npx vitest run tests/level1.test.ts --silent=false   # the Mission 
 
 Every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): install, test, build, and publish `dist/` to GitHub Pages. Pull requests run the tests and the build only. One-time setup: **Settings → Pages → Source: GitHub Actions**.
 
+**The password.** The site asks for one before it loads the game, and each browser remembers it once it's typed right. Capitals and spaces at either end don't count. It keeps out anyone who only has the link. It isn't real security: this repository is public, so anyone who reads the code can get past it. The game itself is a separate download that starts only after the password, and the page tells search engines not to list it. Only the password's SHA-256 is in the code, in [`src/gate.ts`](src/gate.ts). To change the password, put the new one's hash there, and everyone is asked again:
+
+```bash
+printf %s 'new password in lower case' | shasum -a 256
+```
+
 GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that multi-threaded WebAssembly needs, so the site uses MuJoCo's single-threaded build, which doesn't need them. The build uses relative asset paths, so it works at any URL path.
 
 ## How the physics works
@@ -245,6 +251,7 @@ Every file is copied into MuJoCo's in-memory file system before compiling, so `<
 
 ```
 models/          MJCF scene files (hand-editable)
+src/gate.ts      the password screen, which loads the game (src/main.ts) once it's right
 src/missions.ts  the missions on the landing page, which one the URL asks for, and the one you last played
 src/sim/         MuJoCo loading, the session (one step of control + physics), grapple, panel assembly, mission rules and score, level setup, orbital terms, momentum checks, scripted moves, the autopilot
 src/control/     inverse kinematics, motion profile, reaction-wheel attitude hold, RCS thrusters

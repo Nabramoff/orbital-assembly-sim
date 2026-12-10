@@ -8,6 +8,8 @@
       name="description"
       content="A zero-gravity robotics game in the browser: fly a robot arm on a spacecraft floating free above Earth, and fit new solar panels without sending it into a spin."
     />
+    <!-- Behind a password, so there's nothing for search engines to list. -->
+    <meta name="robots" content="noindex" />
     <title>Orbital Assembly</title>
     <link
       rel="icon"
@@ -42,6 +44,6 @@
     <div id="landing" role="dialog" aria-label="Orbital Assembly" hidden></div>
     <div id="status">Loading…</div>
     <noscript><p style="color: #d9d6e3; font-family: system-ui, sans-serif; padding: 24px">Orbital Assembly needs JavaScript and WebAssembly.</p></noscript>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/gate.ts"></script>
   </body>
 </html>

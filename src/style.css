@@ -1755,6 +1755,171 @@ body.landing-open #status {
   display: none;
 }
 
+/* ---- The password, in front of everything until it's right */
+
+#gate {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  /* One column no wider than the screen, however wide the password box would like to be. */
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 24px;
+  overflow-y: auto;
+  /* A blue glow off the bottom edge, where the Earth would be. */
+  background: radial-gradient(ellipse 90% 60% at 50% 120%, rgba(74, 110, 220, 0.5), rgba(11, 10, 18, 0) 72%) var(--bg);
+  transition: opacity 0.45s ease;
+}
+
+/* Stars: two tiles of scattered dots, of sizes that don't line up, so the pattern doesn't show. */
+#gate::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    radial-gradient(circle at 41px 77px, rgba(255, 255, 255, 0.85) 0.9px, transparent 1.6px),
+    radial-gradient(circle at 276px 31px, rgba(214, 224, 255, 0.6) 0.7px, transparent 1.4px),
+    radial-gradient(circle at 327px 44px, rgba(255, 255, 255, 0.5) 0.6px, transparent 1.3px),
+    radial-gradient(circle at 83px 199px, rgba(255, 238, 210, 0.7) 0.9px, transparent 1.6px),
+    radial-gradient(circle at 452px 233px, rgba(255, 255, 255, 0.75) 0.8px, transparent 1.5px),
+    radial-gradient(circle at 359px 287px, rgba(214, 224, 255, 0.45) 0.6px, transparent 1.3px),
+    radial-gradient(circle at 198px 312px, rgba(255, 255, 255, 0.4) 0.6px, transparent 1.2px),
+    radial-gradient(circle at 219px 141px, rgba(255, 255, 255, 0.55) 0.7px, transparent 1.4px),
+    radial-gradient(circle at 571px 401px, rgba(255, 238, 210, 0.6) 0.8px, transparent 1.5px),
+    radial-gradient(circle at 17px 352px, rgba(255, 255, 255, 0.5) 0.6px, transparent 1.3px),
+    radial-gradient(circle at 129px 455px, rgba(214, 224, 255, 0.7) 0.8px, transparent 1.5px),
+    radial-gradient(circle at 402px 96px, rgba(255, 255, 255, 0.45) 0.6px, transparent 1.2px);
+  /* Repeats for every second dot. */
+  background-size:
+    613px 487px,
+    431px 389px;
+  pointer-events: none;
+}
+
+#gate.gate-open {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: min(100%, 420px);
+  text-align: center;
+  animation: ld-rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.gate-label {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.gate-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+}
+
+#gate input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 54px;
+  box-sizing: border-box;
+  padding: 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: rgba(22, 20, 34, 0.92);
+  color: var(--fg);
+  font-size: 17px;
+  outline: none;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+#gate input::placeholder {
+  color: var(--faint);
+}
+
+#gate input:focus {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 3px rgba(243, 196, 107, 0.18);
+}
+
+#gate input[aria-invalid='true'] {
+  border-color: var(--alarm);
+  box-shadow: 0 0 0 3px rgba(255, 122, 92, 0.16);
+}
+
+.gate-go {
+  flex: none;
+  height: 54px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--gold-fill);
+  color: var(--gold-ink);
+  font: italic 900 19px/1 var(--display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -3px 0 rgba(120, 60, 0, 0.32),
+    0 12px 30px -10px rgba(243, 170, 70, 0.7);
+  transition:
+    transform 0.12s,
+    filter 0.12s;
+}
+
+.gate-go:hover {
+  filter: brightness(1.06) saturate(1.06);
+  transform: translateY(-1px);
+}
+
+.gate-go:active {
+  transform: translateY(1px);
+}
+
+.gate-go:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+
+/* Its line is kept even when empty, so nothing moves when it appears. */
+.gate-wrong {
+  min-height: 1.45em;
+  margin: 0;
+  color: var(--alarm);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.gate-shake .gate-row {
+  animation: gate-shake 0.4s ease;
+}
+
+@keyframes gate-shake {
+  20% {
+    transform: translateX(-8px);
+  }
+  40% {
+    transform: translateX(7px);
+  }
+  60% {
+    transform: translateX(-5px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
 /* ---- Landing page, narrower screens */
 
 /* Laptops and tablets in landscape: the menu and the info side by side, the spacecraft behind. */
