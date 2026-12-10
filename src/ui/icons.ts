@@ -86,3 +86,8 @@ export const LOGO_MARK = `<svg viewBox="0 0 64 64" aria-hidden="true">
     </g>
   </g>
 </svg>`;
+
+/** Two beamed notes; crossed out when the music is off. */
+const NOTES = '<path fill="currentColor" d="M14 1.2 6 2.9v7.5a2.3 2.3 0 1 0 1.5 2.1V6l5-1.1v3.5a2.3 2.3 0 1 0 1.5 2.1z"/>';
+export const MUSIC_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true">${NOTES}</svg>`;
+export const MUSIC_OFF_ICON = `<svg viewBox="0 0 16 16" aria-hidden="true"><g opacity=".55">${NOTES}</g><path d="M2 2.5 14.5 15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`;

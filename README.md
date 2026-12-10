@@ -48,6 +48,7 @@ The same keys are drawn on screen. They light up while held, or while the demo w
 | **T** | Show or hide the target's drag handles. |
 | **B** | Show or hide the dashed outline of where the bus started. |
 | **P** | Pause or resume. |
+| **V** | Ambient music on or off (also on the landing page). It starts with your first click or key press, and the choice is remembered. |
 | **⌫** | Back to the start. |
 | **M** | The menu: missions and how to play. |
 | **?** | Every control. |
@@ -218,6 +219,10 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
 - **Hard sunlight, readable shadows.** One shadow-casting sun with a tight shadow box that follows the action, blue earthshine from below, and a little ambient light. A soft fill light rides with whichever camera is drawing (the main view or an inset), so the sides of the hardware in shadow still read. Metal and foil reflect a prefiltered environment map rendered from the sky itself, so they pick up the Earth and the sun.
 - **Materials** are generated in code, so nothing extra is downloaded: crinkled gold and silver insulation foil (a normal map of randomly tilted facets), dark-blue solar cells with busbars under a clearcoat, white paint, anodized metal. Each MJCF geom names its finish (`material="mli_gold"`), so the models stay the single source of geometry.
 
+## How it sounds
+
+The ambient music is generated live in the browser with Web Audio; there's no audio file. A slow round of four chords (A minor 9, F major 9, C major 9, E minor 11) swells and fades on detuned saw and triangle voices under a sweeping low-pass filter, over a low drone, with sparse bell notes through an echo, all in a synthetic six-second hall. Browsers only allow sound after a click or a key press, so it starts with your first one. It pauses while the tab is hidden, and **V** or the switch on the landing page turns it off.
+
 ## Editing models
 
 [`models/`](models/) holds plain MJCF (MuJoCo XML), meant to be edited by hand; the dev server reloads on save.
@@ -246,6 +251,7 @@ src/control/     inverse kinematics, motion profile, reaction-wheel attitude hol
 src/render/      Three.js view, sky (Earth, atmosphere, stars, sun), materials, body mirror, target gizmo, bay ghost, tool cameras, thruster plumes
 src/tutor/       Mission 1's guide (guided demo, tips) and the flight-school lessons
 src/ui/          landing page and its icons, HUD panels, coach card, on-screen keys, end card, help, tags, keyboard jog
+src/audio/       the ambient music, generated with Web Audio
 public/          Earth textures and star catalogue
 scripts/         build-stars.mjs converts the star catalogue; earthtool.swift builds the Earth textures
 tests/           Node tests against the same WASM build (fixtures/ holds test-only models)

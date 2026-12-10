@@ -1615,6 +1615,9 @@ button.kc-action:focus-visible {
 }
 
 .ld-foot {
+  display: flex;
+  align-items: center;
+  gap: 20px;
   grid-column: 1 / -1;
   grid-row: 2;
   padding-top: 16px;
@@ -1622,7 +1625,8 @@ button.kc-action:focus-visible {
   font-size: 12px;
 }
 
-.ld-foot a {
+.ld-foot a,
+.ld-music {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1632,16 +1636,26 @@ button.kc-action:focus-visible {
   text-decoration: none;
 }
 
-.ld-foot a svg {
+.ld-foot a svg,
+.ld-music svg {
   width: 15px;
   height: 15px;
 }
 
-.ld-foot a:hover {
+.ld-music {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.ld-foot a:hover,
+.ld-music:hover {
   color: var(--fg);
 }
 
-.ld-foot a:focus-visible {
+.ld-foot a:focus-visible,
+.ld-music:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: 3px;
   border-radius: 3px;

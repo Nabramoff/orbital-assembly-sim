@@ -20,6 +20,7 @@ import { createView, mainCameraOnly } from './render/view';
 import { hardwareMaterials } from './render/materials';
 import { BodyMirror } from './render/bodies';
 import { Clamshell, jawTarget } from './render/clamshell';
+import { AmbientMusic, musicPreference, saveMusicPreference } from './audio/music';
 import { boxGhost } from './render/ghost';
 import { SlotGhost, type SlotLevel } from './render/slotGhost';
 import { TargetGhost } from './render/target';
@@ -109,6 +110,7 @@ const HELP: Section[] = [
             ['N', 'sandbox: nothing fails or scores'],
           ] as [string, string][])),
       ['P', 'pause'],
+      ['V', 'music on or off'],
       ['⌫', 'restart'],
       ['M', 'menu'],
       ['Drag, scroll', 'orbit the camera, zoom'],
@@ -136,6 +138,35 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 async function main(): Promise<void> {
   const status = document.getElementById('status')!;
 
+  // ---- Music: on, unless it was turned off last time. Browsers only let a page make sound after a
+  // click or key press, so the first one starts it.
+  const music = new AmbientMusic();
+  let musicOn = musicPreference();
+  const showMusic: ((on: boolean) => void)[] = [];
+  const unlockEvents = ['pointerdown', 'pointerup', 'keydown'] as const;
+  const unlock = (event: Event) => {
+    // The music switches decide for themselves.
+    if (event.target instanceof Element && event.target.closest('[data-music]')) return;
+    if (event instanceof KeyboardEvent && event.code === 'KeyV') return;
+    if (musicOn && !music.audible) music.start();
+    if (!musicOn || music.audible) stopUnlocking();
+  };
+  const stopUnlocking = () => unlockEvents.forEach((type) => window.removeEventListener(type, unlock, true));
+  unlockEvents.forEach((type) => window.addEventListener(type, unlock, true));
+  const setMusic = (on: boolean) => {
+    musicOn = on;
+    saveMusicPreference(on);
+    stopUnlocking();
+    if (on) music.start();
+    else music.stop();
+    for (const show of showMusic) show(on);
+  };
+  // The switches. Until something has started it, "on" is only a wish, so a press then starts it
+  // rather than turning it off.
+  const flipMusic = () => setMusic(!music.playing);
+  // Out of sight, the sim stops; so does the music, until the page is back.
+  document.addEventListener('visibilitychange', () => music.hold(document.hidden));
+
   // The landing page goes up first, so there's something to look at while the physics loads. A
   // choice made before it has loaded waits for it.
   let startLevel: ((mission: MissionSpec) => void) | null = null;
@@ -157,7 +188,10 @@ async function main(): Promise<void> {
       }
     },
     onResume: () => landing.hide(),
+    onMusic: flipMusic,
   });
+  landing.setMusic(musicOn);
+  showMusic.push((on) => landing.setMusic(on));
   if (!PICKED) landing.show(false);
 
   const mj = await loadMujoco(wasmUrl);
@@ -508,6 +542,10 @@ async function main(): Promise<void> {
       5000,
     );
   };
+  const toggleMusic = () => {
+    flipMusic();
+    toast.say(musicOn ? 'Music on.' : 'Music off.', 'normal', 2000);
+  };
   const togglePause = () => {
     userPaused = !userPaused;
     keycaps.setOn('KeyP', userPaused);
@@ -533,6 +571,7 @@ async function main(): Promise<void> {
     ...(TRAINING
       ? DEMOS.map((d, i): Action => ({ code: `Digit${i + 1}`, label: String(i + 1), text: d.label.toLowerCase(), title: d.summary, onPress: () => session.play(d.id) }))
       : [{ code: 'KeyG', label: 'G', text: 'tips', title: 'Tips on or off (G)', onPress: toggleTips } as Action]),
+    { code: 'KeyV', label: 'V', text: 'music', title: 'Ambient music on or off (V)', onPress: toggleMusic },
     { code: 'KeyP', label: 'P', text: 'pause', title: 'Pause or resume (P)', onPress: togglePause },
     { code: 'Backspace', label: '⌫', text: 'restart', title: 'Back to the start (Backspace)', onPress: restart },
     { code: 'KeyM', label: 'M', text: 'menu', title: 'Menu (M)', onPress: openMenu },
@@ -548,6 +587,8 @@ async function main(): Promise<void> {
   setSteer('view');
   setCams(cams);
   keycaps.setOn('KeyG', true);
+  keycaps.setOn('KeyV', musicOn);
+  showMusic.push((on) => keycaps.setOn('KeyV', on));
 
   /** Starts what the landing page (or the URL) picked: the demo, the mission, or the lessons. */
   startLevel = (m: MissionSpec) => {
@@ -598,6 +639,12 @@ async function main(): Promise<void> {
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof HTMLInputElement) return; // typing in a field
     if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.code === 'KeyV') {
+      toggleMusic();
+      keycaps.flash(event.code, 250);
+      event.preventDefault();
+      return;
+    }
     if (landing.open) {
       if (landing.key(event)) event.preventDefault();
       return;
@@ -629,7 +676,7 @@ async function main(): Promise<void> {
   });
 
   // Debug handle for poking at the sim from the console.
-  Object.assign(window, { sim: { mj, model, data, session, view, tutor, training, landing, measure: () => measureMomentum(mj, model, data) } });
+  Object.assign(window, { sim: { mj, model, data, session, view, tutor, training, landing, music, measure: () => measureMomentum(mj, model, data) } });
 
   // ---- Loop
   const focus = new THREE.Vector3();

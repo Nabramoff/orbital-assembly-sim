@@ -1,6 +1,6 @@
 import { MISSIONS, missionById, playable, type MissionId, type MissionSpec } from '../missions';
 import { KeycapBar, MOVE_CLUSTER, TURN_CLUSTER } from './keycaps';
-import { GITHUB_ICON, LOCK_ICON, LOGO_MARK, MISSION_ICONS, PLAY_ICON } from './icons';
+import { GITHUB_ICON, LOCK_ICON, LOGO_MARK, MISSION_ICONS, MUSIC_ICON, MUSIC_OFF_ICON, PLAY_ICON } from './icons';
 
 const REPO_URL = 'https://github.com/Nabramoff/orbital-assembly-sim';
 
@@ -29,6 +29,8 @@ export interface LandingOptions {
   onPlay(mission: MissionSpec): void;
   /** Back to the run the menu was opened over. */
   onResume(): void;
+  /** The music switch. */
+  onMusic(): void;
 }
 
 /**
@@ -42,6 +44,7 @@ export class Landing {
   private readonly playable = MISSIONS.filter(playable);
   private readonly rows = new Map<MissionId, HTMLButtonElement>();
   private readonly resume: HTMLButtonElement;
+  private readonly music: HTMLButtonElement;
   private readonly keycaps: KeycapBar;
 
   constructor(
@@ -132,6 +135,10 @@ export class Landing {
     info.append(keys, el('p', 'ld-tip', 'Slow is smooth: the faster the arm moves, the more the spacecraft swings.'));
 
     const foot = el('footer', 'ld-foot');
+    this.music = el('button', 'ld-music');
+    this.music.type = 'button';
+    this.music.dataset.music = '';
+    this.music.addEventListener('click', () => options.onMusic());
     const link = el('a');
     link.href = REPO_URL;
     link.target = '_blank';
@@ -139,7 +146,7 @@ export class Landing {
     link.innerHTML = GITHUB_ICON;
     link.append('Source');
     link.title = 'The source on GitHub';
-    foot.append(link);
+    foot.append(this.music, link);
 
     node.replaceChildren(veil, main, info, foot);
     this.selected = this.playable[0];
@@ -193,6 +200,14 @@ export class Landing {
       return true;
     }
     return false;
+  }
+
+  /** Shows on its switch whether the music is on. */
+  setMusic(on: boolean): void {
+    this.music.innerHTML = on ? MUSIC_ICON : MUSIC_OFF_ICON;
+    this.music.append(on ? 'Music on' : 'Music off');
+    this.music.setAttribute('aria-pressed', String(on));
+    this.music.title = `Ambient music ${on ? 'on' : 'off'} (V)`;
   }
 
   /** Lights the keys in How to play as they're pressed. */
