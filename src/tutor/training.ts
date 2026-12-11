@@ -23,6 +23,12 @@ export function readingTime(leg: Leg): number {
   return 1 + words / 3.5;
 }
 
+/** The training's legs, and how many of them, from the start, show the physics (the rest fit panel 1). */
+export interface TrainingRun {
+  legs: Leg[];
+  physicsSteps: number;
+}
+
 /** Each leg lasts at least as long as its words take to read. */
 export const paced = (legs: Leg[]): Leg[] => legs.map((leg) => ({ ...leg, dwell: Math.max(leg.dwell ?? 0, readingTime(leg)) }));
 
@@ -32,14 +38,14 @@ export const paced = (legs: Leg[]): Leg[] => legs.map((leg) => ({ ...leg, dwell:
  * up the next move; a thruster valve sticks open, and the thrusters stop the spin. Then panel 1,
  * fitted step by step. Build it after a reset: it starts from the arm's home pose.
  */
-export function trainingLegs(session: Session, hooks: TrainingHooks): Leg[] {
+export function trainingRun(session: Session, hooks: TrainingHooks): TrainingRun {
   const s = session;
   const attitudeDeg = () => vnorm(s.attitude.error(s.data)) / DEG;
   const home = s.home;
   const raised: Pose = { pos: vadd(home.pos, LIFT), quat: home.quat };
   let started = 0;
   let fired = -1;
-  return paced([
+  const physics: Leg[] = [
     {
       caption: 'Welcome to training',
       keys: '',
@@ -64,7 +70,7 @@ export function trainingLegs(session: Session, hooks: TrainingHooks): Leg[] {
     {
       caption: 'Every push pushes back',
       keys: 'E',
-      note: 'With nothing to push against, the arm pushes the spacecraft instead. Lift the arm, and the spacecraft tips the other way.',
+      note: 'With nothing to push against, the arm pushes the spacecraft instead. Lift the arm, and the spacecraft tips the other way, with just as much momentum as the arm.',
       goal: () => raised,
       speed: 0.08,
     },
@@ -106,7 +112,7 @@ export function trainingLegs(session: Session, hooks: TrainingHooks): Leg[] {
     {
       caption: 'Thrusters on',
       keys: 'R',
-      note: 'It’s turning faster than the wheels can stop. R switches on the thrusters. They fire in pairs that twist without pushing, and stop the spin, but they burn fuel.',
+      note: 'It’s turning faster than the wheels can stop. R switches on the thrusters. They fire in pairs that twist without pushing, and stop the spin, but they burn fuel. Unlike the wheels, they push from outside: the total changes, by just what they add.',
       enter: () => {
         hooks.setRcs(true);
         hooks.flash('KeyR');
@@ -114,6 +120,6 @@ export function trainingLegs(session: Session, hooks: TrainingHooks): Leg[] {
       done: () => s.rcs.mode === 'standby' && attitudeDeg() < 1,
       timeout: 60,
     },
-    ...panelLegs(s, 0),
-  ]);
+  ];
+  return { legs: paced([...physics, ...panelLegs(s, 0)]), physicsSteps: physics.length };
 }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import wasmUrl from '@mujoco/mujoco/mujoco.wasm?url';
 import { loadModel, loadMujoco } from './sim/mujoco';
 import { modelFiles } from './sim/models';
-import { measureMomentum } from './sim/momentum';
+import { add, measureMomentum, norm, spacecraftMomentum, sub, type Momentum, type Vec3 } from './sim/momentum';
 import { planSteps } from './sim/loop';
 import { Session } from './sim/session';
 import { CAPTURE_ENVELOPE, type Approach } from './sim/grapple';
@@ -33,7 +33,7 @@ import { Coach } from './ui/coach';
 import { Landing } from './ui/landing';
 import { EndCard, type EndCardContent } from './ui/endCard';
 import { ScreenLabels } from './ui/labels';
-import { Callout, Help, Panel, Toast, fixed, type Tone } from './ui/panels';
+import { Callout, Help, Panel, Toast, fixed, sci, type Tone } from './ui/panels';
 import { Level1Tutor, type Level1App } from './tutor/level1';
 
 /** What the URL asks for: `?mission=training` or `solar`. With nothing, the landing page opens over Mission 1. */
@@ -259,6 +259,20 @@ async function main(): Promise<void> {
     { key: 'wheels', label: 'Wheels', bars: ['x', 'y', 'z'] },
     { key: 'rcs', label: 'Thrusters' },
   ]);
+  // The momentum bookkeeping, while the training shows the physics; the rest of the time it's one panel too many.
+  const momentumPanel = new Panel(
+    left,
+    'Momentum',
+    [
+      { key: 'arm', label: 'Arm' },
+      { key: 'bus', label: 'Spacecraft' },
+      { key: 'wheels', label: 'Wheels' },
+      { key: 'outside', label: 'From outside' },
+      { key: 'drift', label: 'Total change' },
+    ],
+    'N·m·s',
+  );
+  momentumPanel.element.hidden = true;
   const missionPanel = assembly
     ? new Panel(right, 'Solar panels', [
         { key: 'panels', label: 'Installed', big: true },
@@ -290,6 +304,8 @@ async function main(): Promise<void> {
   const endCard = new EndCard(document.getElementById('endcard')!);
 
   // ---- State and switches
+  /** The momentum at the start of the run, for the Momentum panel's check. */
+  let reference: Momentum = measureMomentum(mj, model, data);
   let userPaused = false;
   let xray = false;
   let fineLock = false;
@@ -380,6 +396,7 @@ async function main(): Promise<void> {
   /** Back to the start: the sim, the readouts, and the guide. */
   const restart = () => {
     session.reset();
+    reference = measureMomentum(mj, model, data);
     const b = servicer.bus;
     busGhost.position.set(...readV3(data.xpos, 3 * b));
     busGhost.quaternion.set(data.xquat[4 * b + 1], data.xquat[4 * b + 2], data.xquat[4 * b + 3], data.xquat[4 * b]);
@@ -797,6 +814,26 @@ async function main(): Promise<void> {
     );
     attitudePanel.set('rcs', ...rcsStatus());
 
+    const showMomentum = !!tutor?.showingPhysics;
+    if (momentumPanel.element.hidden === showMomentum) momentumPanel.element.hidden = !showMomentum;
+    if (showMomentum) {
+      const total = measureMomentum(mj, model, data).angular;
+      // The servicer's own share (not the panels drifting alongside), split the way the training tells it.
+      const parts = spacecraftMomentum(model, data, servicer.bus, servicer.busDof, servicer.wheelBodies);
+      // Left alone, the total angular momentum can't change. The thrusters, and in orbit Earth's
+      // pull, push from outside; what they add is booked, so the check becomes a balance: the
+      // change, less theirs, should still be nothing.
+      const fromOutside: Vec3 = add(session.orbit.enabled ? session.orbit.impulse().angular : [0, 0, 0], rcs.impulse(data.time).angular);
+      const pushed = norm(fromOutside) > 0;
+      const drift = norm(sub(sub(total, reference.angular), fromOutside));
+      momentumPanel.set('arm', fixed(norm(parts.arm), 3));
+      momentumPanel.set('bus', fixed(norm(parts.turning), 3));
+      momentumPanel.set('wheels', fixed(norm(parts.wheels), 3));
+      momentumPanel.set('outside', pushed ? fixed(norm(fromOutside), 3) : '—', pushed ? 'normal' : 'muted');
+      momentumPanel.setLabel('drift', pushed ? 'Unaccounted' : 'Total change');
+      momentumPanel.set('drift', sci(drift), drift < 1e-5 ? 'muted' : 'warn');
+      momentumPanel.setBadge(pushed ? 'Balanced' : 'Conserved', drift < 1e-5 ? 'muted' : 'warn');
+    }
 
     if (missionPanel && assembly) {
       const st = mission.stats;

@@ -4,7 +4,7 @@ import type { BayAlignment } from '../sim/assembly';
 import { Autopilot, panelLegs, type Leg } from '../sim/autopilot';
 import type { Coach, CoachAction } from '../ui/coach';
 import type { Tone } from '../ui/panels';
-import { paced, trainingLegs, type TrainingHooks } from './training';
+import { paced, trainingRun, type TrainingHooks } from './training';
 
 /** watch: the autopilot flies, captioned · handover: it has fitted panel 1, and offers panel 2 · play: the player flies, with tips. */
 export type Level1Stage = 'watch' | 'handover' | 'play';
@@ -40,6 +40,8 @@ export class Level1Tutor {
   /** How many panels the autopilot put in this run (for the end card). */
   autopilotPanels = 0;
   tips = true;
+  /** How many of the autopilot's legs, from its first, show the physics: the training's, before panel 1. */
+  private physicsSteps = 0;
   private lastNext = 0;
   private latchedAt = -Infinity;
   private lastLeg = -1;
@@ -56,14 +58,22 @@ export class Level1Tutor {
     this.lastNext = 0;
     this.latchedAt = -Infinity;
     this.app.warp = 1;
-    this.fly(this.mode === 'training' ? trainingLegs(s, this.app) : null);
+    if (this.mode !== 'training') return this.fly(null);
+    const run = trainingRun(s, this.app);
+    this.fly(run.legs, run.physicsSteps);
+  }
+
+  /** The training's autopilot is showing the physics, before it starts on panel 1. */
+  get showingPhysics(): boolean {
+    return this.stage === 'watch' && !!this.autopilot && this.autopilot.index < this.physicsSteps;
   }
 
   /** Puts the autopilot on these legs, or with none gives the arm to the player. */
-  private fly(legs: Leg[] | null): void {
+  private fly(legs: Leg[] | null, physicsSteps = 0): void {
     const s = this.app.session;
     this.autopilot = legs ? new Autopilot(s, legs) : null;
     s.pilot = this.autopilot;
+    this.physicsSteps = legs ? physicsSteps : 0;
     this.lastLeg = -1;
     this.stage = legs ? 'watch' : 'play';
   }

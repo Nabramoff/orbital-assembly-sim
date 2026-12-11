@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadModel, loadMujoco, type MjData, type MjModel, type Mujoco } from '../src/sim/mujoco';
 import { modelFiles } from '../src/sim/models';
-import { measureMomentum, norm, sub } from '../src/sim/momentum';
+import { measureMomentum, norm, spacecraftMomentum, sub } from '../src/sim/momentum';
 import { Session } from '../src/sim/session';
 import { LEVEL1 } from '../src/sim/level';
 import { Autopilot, panelLegs, type Leg } from '../src/sim/autopilot';
-import { paced, trainingLegs, type TrainingHooks } from '../src/tutor/training';
+import { paced, trainingRun, type TrainingHooks } from '../src/tutor/training';
 import { vnorm } from '../src/math';
 
 let mj: Mujoco;
@@ -36,9 +36,15 @@ interface LegReport {
   caption: string;
   seconds: number;
   peakDeg: number;
+  /** What the Momentum panel shows, averaged through the leg (|N·m·s|): the arm's share, the spacecraft turning, the wheels. */
+  arm: number;
+  turning: number;
+  wheels: number;
+  /** The most the spacecraft's total angular momentum got to (N·m·s). */
+  totalPeak: number;
 }
 
-/** Flies `legs` to the end (or a failure), with each leg's length and the worst attitude during it. */
+/** Flies `legs` to the end (or a failure), with each leg's length, the worst attitude during it, and its momentum. */
 function fly(legs: Leg[], limit: number): { pilot: Autopilot; legs: LegReport[] } {
   const pilot = new Autopilot(s, legs);
   s.pilot = pilot;
@@ -46,11 +52,25 @@ function fly(legs: Leg[], limit: number): { pilot: Autopilot; legs: LegReport[] 
   let leg = 0;
   let start = data.time;
   let peak = 0;
+  let sums = { arm: 0, turning: 0, wheels: 0, n: 0, totalPeak: 0 };
+  const sample = () => {
+    measureMomentum(mj, model, data);
+    const sv = s.servicer;
+    const m = spacecraftMomentum(model, data, sv.bus, sv.busDof, sv.wheelBodies);
+    sums.arm += norm(m.arm);
+    sums.turning += norm(m.turning);
+    sums.wheels += norm(m.wheels);
+    sums.n++;
+    sums.totalPeak = Math.max(sums.totalPeak, norm(m.total));
+  };
   const close = () => {
-    reports.push({ caption: legs[leg]?.caption ?? '', seconds: data.time - start, peakDeg: peak });
+    const n = Math.max(1, sums.n);
+    const r = { caption: legs[leg]?.caption ?? '', seconds: data.time - start, peakDeg: peak, arm: sums.arm / n, turning: sums.turning / n, wheels: sums.wheels / n, totalPeak: sums.totalPeak };
+    reports.push(r);
     if (LOG)
       console.log(
-        `${String(leg).padStart(2)} ${(legs[leg]?.caption ?? '').padEnd(34)} ${(data.time - start).toFixed(1).padStart(5)} s  peak ${peak.toFixed(2).padStart(6)}°  ` +
+        `${String(leg).padStart(2)} ${r.caption.padEnd(34)} ${r.seconds.toFixed(1).padStart(5)} s  peak ${peak.toFixed(2).padStart(6)}°  ` +
+          `momentum: arm ${r.arm.toFixed(3)}, turning ${r.turning.toFixed(3)}, wheels ${r.wheels.toFixed(3)}, total ≤ ${r.totalPeak.toExponential(1)}  ` +
           `rcs ${s.rcs.mode.padEnd(10)} hardest ${s.mission.stats.hardestContact.toFixed(1)} N, fastest ${(s.mission.stats.fastestImpact * 100).toFixed(1)} cm/s`,
       );
   };
@@ -58,11 +78,13 @@ function fly(legs: Leg[], limit: number): { pilot: Autopilot; legs: LegReport[] 
     s.step();
     if (i % 20) continue;
     peak = Math.max(peak, attitudeDeg());
+    if (i % 100 === 0) sample();
     if (pilot.index !== leg) {
       close();
       leg = pilot.index;
       start = data.time;
       peak = attitudeDeg();
+      sums = { arm: 0, turning: 0, wheels: 0, n: 0, totalPeak: 0 };
     }
   }
   close();
@@ -77,15 +99,30 @@ describe('training', () => {
     s.attitude.enabled = false;
     s.rcs.enabled = true;
     const L0 = measureMomentum(mj, model, data).angular;
-    const { pilot, legs } = fly(trainingLegs(s, hooks), 400);
+    const run = trainingRun(s, hooks);
+    const { pilot, legs } = fly(run.legs, 400);
     const st = s.mission.stats;
     if (LOG) console.log(`training: ${data.time.toFixed(0)} s; thrusters ${st.rcsImpulse.toFixed(1)} N·s; hardest contact ${st.hardestContact.toFixed(1)} N, fastest ${(st.fastestImpact * 100).toFixed(1)} cm/s`);
     expect(pilot.state).toBe('done');
     expect(s.assembly!.next).toBe(1);
+    // The physics comes first, and panel 1 straight after it.
+    expect(run.legs[run.physicsSteps].caption).toMatch(/^Move over panel 1/);
     const peak = (caption: string) => legs.find((l) => l.caption === caption)!.peakDeg;
     // With the hold off, lifting the arm tips the spacecraft well over; with it on, lowering it barely does.
     expect(peak('Every push pushes back')).toBeGreaterThan(6);
     expect(peak('Now the wheels hold it')).toBeLessThan(3);
+    // What the Momentum panel shows through it. Hold off: the spacecraft turns with as much momentum
+    // as the arm's, and the wheels have none. Hold on: the wheels take most of it.
+    const at = (caption: string) => legs.find((l) => l.caption === caption)!;
+    const lift = at('Every push pushes back');
+    expect(lift.arm).toBeGreaterThan(0.5);
+    expect(Math.abs(lift.turning - lift.arm)).toBeLessThan(0.02 * lift.arm);
+    expect(lift.wheels).toBeLessThan(0.01);
+    const lower = at('Now the wheels hold it');
+    expect(lower.wheels).toBeGreaterThan(2 * lower.turning);
+    // Until a thruster fires, the total stays where it started, at nothing; the stuck valve changes it.
+    for (const l of legs.slice(0, 5)) expect(l.totalPeak).toBeLessThan(1e-6);
+    expect(at('A thruster sticks').totalPeak).toBeGreaterThan(0.5);
     // The stuck valve sets it turning, and the thrusters stop it.
     expect(peak('Thrusters on')).toBeGreaterThan(5);
     expect(st.rcsImpulse).toBeGreaterThan(0);
