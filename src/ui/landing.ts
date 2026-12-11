@@ -85,7 +85,7 @@ export class Landing {
       const icon = el('span', 'ld-icon');
       icon.innerHTML = MISSION_ICONS[m.id];
       const text = el('span', 'ld-level-text');
-      text.append(el('span', 'ld-level-title', m.title), el('span', 'ld-level-sum', m.summary));
+      text.append(el('span', 'ld-level-title', m.title));
       row.append(icon, text, el('span', 'ld-tag', m.tag));
       row.addEventListener('click', () => this.select(m));
       row.addEventListener('dblclick', () => this.play());

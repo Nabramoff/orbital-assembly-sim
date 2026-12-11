@@ -7,15 +7,15 @@ export interface MissionSpec {
   /** What kind of thing it is: "Start here", "Mission 1"… */
   tag: string;
   title: string;
-  /** One line on what you do. */
-  summary: string;
+  /** One line on what you do, for the missions still to come: the locked row's tooltip. */
+  summary?: string;
   /** The model it flies in; none yet for the missions still to come. */
   file?: string;
 }
 
 export const MISSIONS: readonly MissionSpec[] = [
-  { id: 'training', tag: 'Start here', title: 'Training', summary: 'The autopilot shows you every step, then you try.', file: 'level1.xml' },
-  { id: 'solar', tag: 'Mission 1', title: 'Solar panel repair', summary: 'Fit both new panels yourself, against the clock.', file: 'level1.xml' },
+  { id: 'training', tag: 'Start here', title: 'Training', file: 'level1.xml' },
+  { id: 'solar', tag: 'Mission 1', title: 'Solar panel repair', file: 'level1.xml' },
   { id: 'debris', tag: 'Mission 2', title: 'Debris cleanup', summary: 'Catch loose bolts and a dead cubesat, and stow them.' },
   { id: 'tumbler', tag: 'Mission 3', title: 'Tumbling satellite', summary: 'Match a dead satellite’s spin, grab it, and bring both to rest.' },
   { id: 'station', tag: 'Mission 4', title: 'Station payload', summary: 'Mount an experiment on the outside of a space station.' },
