@@ -1,184 +1,119 @@
-import type { Session } from '../sim/session';
-import type { Coach, CoachAction } from '../ui/coach';
+import { panelLegs, type Leg } from '../sim/autopilot';
+import type { Pose, Session } from '../sim/session';
+import { vadd, vnorm, type V3 } from '../math';
 
-/** What the lessons need from the app: the session, and the switches the app owns. */
-export interface TrainingApp {
-  session: Session;
+/** The switches the training throws. They go through the app, so the keys on screen show them. */
+export interface TrainingHooks {
   setHold(on: boolean): void;
   setRcs(on: boolean): void;
-  /** The bus's attitude error (°). */
-  attitudeDeg(): number;
-  /** Tool to the box's pin (m), or null. */
-  pinDistance(): number | null;
-  /** Off to Mission 1. */
-  startMission(): void;
+  /** Lights a key on screen for a moment, as if it had been pressed. */
+  flash(code: string): void;
 }
 
-interface Lesson {
-  title: string;
-  body: string | ((app: TrainingApp, stage: Stage) => string);
-  keys?: string;
-  /** About putting the target on the pin: the target flashes to show where the pin goes. */
-  pin?: boolean;
-  /** Sets the stage when the lesson starts. */
-  enter?(app: TrainingApp, stage: Stage): void;
-  /** Runs every frame while the lesson is on. */
-  tick?(app: TrainingApp, stage: Stage): void;
-  /** Done once this is true; lessons without one wait for Next. */
-  done?(app: TrainingApp, stage: Stage): boolean;
-  /** Said once it's done, before moving on. */
-  well?: string;
-  actions?(app: TrainingApp, finish: () => void): CoachAction[];
+const DEG = Math.PI / 180;
+/** How far the arm lifts to show the spacecraft tipping (m, world frame). */
+const LIFT: V3 = [-0.3, 0, 0.45];
+/** The stuck thruster valve: its torque on the bus (N·m, bus frame), three and a half times what the wheels can push, and for how long (s). */
+const MISFIRE: V3 = [0, 0.7, 0];
+const MISFIRE_SECONDS = 2.5;
+
+/** Time to read a leg's words (s): three or four words a second, and a second to look up. */
+export function readingTime(leg: Leg): number {
+  const words = `${leg.caption} ${leg.note ?? ''}`.trim().split(/\s+/).length;
+  return 1 + words / 3.5;
 }
 
-/** Per-lesson scratch state. */
-interface Stage {
-  start: number;
-  fired?: boolean;
-}
+/** Each leg lasts at least as long as its words take to read. */
+export const paced = (legs: Leg[]): Leg[] => legs.map((leg) => ({ ...leg, dwell: Math.max(leg.dwell ?? 0, readingTime(leg)) }));
 
-const LESSONS: Lesson[] = [
-  {
-    title: 'Welcome to flight school',
-    body: 'This is the servicer: a spacecraft with a robot arm, floating free. With nothing to push against, every move of the arm pushes the spacecraft too. Drag to look around, scroll to zoom.',
-  },
-  {
-    title: 'Every push pushes back',
-    enter: (app) => app.setHold(false),
-    body: 'The wheel hold is off. Press 1 to swing the arm, and watch the spacecraft turn the other way.',
-    keys: '1',
-    done: (app) => app.attitudeDeg() > 4,
-    well: 'The arm went one way, the spacecraft the other. Nothing outside pushed, so their total momentum stayed at zero.',
-  },
-  {
-    title: 'Reaction wheels',
-    body: 'Press H to turn the wheel hold back on. Three wheels inside spin up and turn the spacecraft back. In the Momentum panel, the arm, bus and wheels trade momentum, and the total never changes.',
-    keys: 'H',
-    done: (app) => app.session.attitude.enabled && app.attitudeDeg() < 1,
-    well: 'Back on target. The wheels now hold the momentum.',
-  },
-  {
-    title: 'Fly the arm',
-    pin: true,
-    enter: (app) => app.setHold(true),
-    body: 'W A S D and Q E move the flashing target, and the arm follows it. Hold Shift to go slow. Bring the tool within 15 cm of the pin on top of the box.',
-    keys: 'W A S D · Q E · Shift',
-    done: (app) => (app.pinDistance() ?? 1) < 0.15,
-    well: 'Close enough to line up.',
-  },
-  {
-    title: 'Line up and grab',
-    pin: true,
-    body: 'In the tool camera, turn with I J K L until the pin sits on the crosshair. Press F so W moves along the tool, then creep in with Shift and W until the ball is in the flashing ring. When the crosshair turns green, press Space.',
-    keys: 'I J K L · F · Shift + W · Space',
-    done: (app) => app.session.grapple.state === 'latched',
-    well: 'Got it. The jaws pulled the pin in and clamped shut.',
-  },
-  {
-    title: 'Thrusters',
-    enter: (app) => {
-      app.setRcs(false);
-      app.setHold(true);
+/**
+ * The training, flown by the autopilot and told in the coach card. First the physics: with the
+ * wheel hold off, lifting the arm tips the spacecraft; with it on, the wheels turn it back and soak
+ * up the next move; a thruster valve sticks open, and the thrusters stop the spin. Then panel 1,
+ * fitted step by step. Build it after a reset: it starts from the arm's home pose.
+ */
+export function trainingLegs(session: Session, hooks: TrainingHooks): Leg[] {
+  const s = session;
+  const attitudeDeg = () => vnorm(s.attitude.error(s.data)) / DEG;
+  const home = s.home;
+  const raised: Pose = { pos: vadd(home.pos, LIFT), quat: home.quat };
+  let started = 0;
+  let fired = -1;
+  return paced([
+    {
+      caption: 'Welcome to training',
+      keys: '',
+      note: 'This spacecraft has lost its solar panels, and two new ones drift alongside. Watch the autopilot fit one, step by step. The keys light up as it uses them.',
+      // The usual switches, whatever the last run left on: thrusters would stop the tipping it's about to show.
+      enter: () => {
+        hooks.setHold(true);
+        hooks.setRcs(false);
+      },
+      done: () => true,
     },
-    tick: (app, stage) => {
-      const s = app.session;
-      if (!stage.fired && s.data.time - stage.start > 4) {
-        stage.fired = true;
-        // A valve sticks open for 2.5 s: five times the torque the wheels can answer (0.2 N·m).
-        s.rcs.misfire([0.2, -0.3, 1], 2.5, s.data.time);
-      }
+    {
+      caption: 'Wheel hold off',
+      keys: 'H',
+      note: 'Three reaction wheels inside keep the spacecraft pointing one way. H switches them off, to show what they do.',
+      enter: () => {
+        hooks.setHold(false);
+        hooks.flash('KeyH');
+      },
+      done: () => true,
     },
-    body: (app, stage) =>
-      !stage.fired
-        ? 'Wheels can only soak up so much. Watch what happens when a thruster valve sticks open…'
-        : app.session.rcs.enabled
-          ? 'The thrusters fire in pairs that twist without pushing, and stop the spin. They burn fuel, which costs score.'
-          : 'It’s tumbling faster than the wheels can stop. Press R to switch on the thrusters.',
-    keys: 'R',
-    done: (app, stage) => !!stage.fired && app.session.rcs.enabled && app.session.rcs.mode === 'standby' && app.attitudeDeg() < 1,
-    well: 'Recovered. With the thrusters on, a tumble never has to end a mission.',
-  },
-  {
-    title: 'That’s the physics',
-    body: 'Everything pushes back. Wheels store momentum; thrusters throw it away. And slow is smooth. Ready to fix a satellite?',
-    actions: (app, finish) => [
-      { label: 'Start Mission 1', primary: true, onClick: () => app.startMission() },
-      { label: 'Keep flying here', onClick: finish },
-    ],
-  },
-];
-
-/** Runs the lessons one after another in the coach card. */
-export class Training {
-  index = 0;
-  private stage: Stage = { start: 0 };
-  private doneAt: number | null = null;
-  private finished = false;
-
-  constructor(
-    private readonly app: TrainingApp,
-    private readonly coach: Coach,
-  ) {}
-
-  get active(): boolean {
-    return !this.finished;
-  }
-
-  /** The lesson on now is about putting the target on the pin. */
-  get pinLesson(): boolean {
-    return !this.finished && !!LESSONS[this.index].pin;
-  }
-
-  start(): void {
-    this.finished = false;
-    this.go(0);
-  }
-
-  /** After the session restarts: the current lesson again from its beginning. */
-  restartLesson(): void {
-    if (!this.finished) this.go(this.index);
-  }
-
-  private go(index: number): void {
-    this.index = Math.max(0, Math.min(LESSONS.length - 1, index));
-    this.doneAt = null;
-    this.stage = { start: this.app.session.data.time };
-    LESSONS[this.index].enter?.(this.app, this.stage);
-  }
-
-  private finish = (): void => {
-    this.finished = true;
-    this.coach.hide();
-  };
-
-  /** Call every frame. `now` is wall-clock seconds. */
-  update(now: number): void {
-    if (this.finished) return;
-    const lesson = LESSONS[this.index];
-    lesson.tick?.(this.app, this.stage);
-    if (this.doneAt === null && lesson.done?.(this.app, this.stage)) this.doneAt = now;
-    if (this.doneAt !== null && now - this.doneAt > 4.5 && this.index < LESSONS.length - 1) {
-      this.go(this.index + 1);
-      return this.update(now);
-    }
-    const done = this.doneAt !== null;
-    const body = typeof lesson.body === 'function' ? lesson.body(this.app, this.stage) : lesson.body;
-    const last = this.index === LESSONS.length - 1;
-    const actions: CoachAction[] = lesson.actions
-      ? lesson.actions(this.app, this.finish)
-      : [
-          { label: done || !lesson.done ? 'Next' : 'Skip', primary: done || !lesson.done, onClick: () => (last ? this.finish() : this.go(this.index + 1)) },
-          ...(this.index > 0 ? [{ label: 'Back', onClick: () => this.go(this.index - 1) }] : []),
-          { label: 'End training', onClick: this.finish },
-        ];
-    this.coach.show({
-      step: `${this.index + 1}/${LESSONS.length}`,
-      title: done ? `✓ ${lesson.title}` : lesson.title,
-      body: done && lesson.well ? lesson.well : body,
-      keys: done ? undefined : lesson.keys,
-      tone: done ? 'good' : 'normal',
-      actions,
-      progress: (this.index + (done ? 1 : 0)) / LESSONS.length,
-    });
-  }
+    {
+      caption: 'Every push pushes back',
+      keys: 'E',
+      note: 'With nothing to push against, the arm pushes the spacecraft instead. Lift the arm, and the spacecraft tips the other way.',
+      goal: () => raised,
+      speed: 0.08,
+    },
+    {
+      caption: 'Wheel hold on',
+      keys: 'H',
+      note: 'The wheels spin up and turn the spacecraft back. The arm, the spacecraft and the wheels trade momentum, but the total never changes.',
+      enter: () => {
+        hooks.setHold(true);
+        hooks.flash('KeyH');
+      },
+      done: () => attitudeDeg() < 0.5,
+      timeout: 60,
+    },
+    {
+      caption: 'Now the wheels hold it',
+      keys: 'Q',
+      note: 'Bring the arm back down, and the wheels soak up the push: the spacecraft hardly moves.',
+      goal: () => home,
+      speed: 0.05,
+      settle: true,
+    },
+    {
+      caption: 'A thruster sticks',
+      keys: '',
+      note: 'The wheels can only push so hard. Watch what happens when a thruster valve sticks open…',
+      enter: () => {
+        hooks.setRcs(false);
+        started = s.data.time;
+        fired = -1;
+      },
+      act: () => {
+        if (fired >= 0 || s.data.time - started < 2) return;
+        fired = s.data.time;
+        s.rcs.misfire(MISFIRE, MISFIRE_SECONDS, fired);
+      },
+      done: () => fired >= 0 && s.data.time - fired > 4,
+    },
+    {
+      caption: 'Thrusters on',
+      keys: 'R',
+      note: 'It’s turning faster than the wheels can stop. R switches on the thrusters. They fire in pairs that twist without pushing, and stop the spin, but they burn fuel.',
+      enter: () => {
+        hooks.setRcs(true);
+        hooks.flash('KeyR');
+      },
+      done: () => s.rcs.mode === 'standby' && attitudeDeg() < 1,
+      timeout: 60,
+    },
+    ...panelLegs(s, 0),
+  ]);
 }

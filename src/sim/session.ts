@@ -68,7 +68,7 @@ export class Session {
   jog: Jog = { linear: [0, 0, 0], angular: [0, 0, 0] };
   script: ScriptRun | null = null;
   /**
-   * Something flying the arm in the player's place (the guided demo, or a test's autopilot): updated
+   * Something flying the arm in the player's place (the training, or a test's autopilot): updated
    * each control update, after the latches and before the target moves, steering it as the player's
    * keys would. A reset drops it.
    */

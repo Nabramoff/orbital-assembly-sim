@@ -13,10 +13,6 @@ export const MISSION_ICONS: Record<MissionId, string> = {
     <rect x="17" y="17" width="14" height="14" rx="2.5" transform="rotate(-20 24 24)" ${FILL}/>
     <path d="M8.96 18.53A16 16 0 0 1 26.78 8.24"/><path d="M23.6 5.05 26.78 8.24 22.7 10.14"/>
     <path d="M39.04 29.47A16 16 0 0 1 21.22 39.76"/><path d="M24.4 42.95 21.22 39.76 25.3 37.86"/>`),
-  // Play.
-  demo: icon(`
-    <circle cx="24" cy="24" r="16"/>
-    <path d="M20.5 17.2 31.5 24 20.5 30.8Z" ${FILL}/>`),
   // The bus with one panel on and an empty place for the other.
   solar: icon(`
     <rect x="19" y="16" width="10" height="16" rx="2" ${FILL}/>

@@ -11,7 +11,7 @@ export interface Leg {
   caption: string;
   /** The controls a person would use for it, as a hint ("W A S D · Q E"). */
   keys: string;
-  /** Why it's done this way, for the guided demo. */
+  /** How and why it's done this way, for the training. */
   note?: string;
   /** Where the tool should end up; re-read every update, so it can follow something that drifts. */
   goal?: () => Pose;
@@ -20,12 +20,16 @@ export interface Leg {
   turnRate?: number;
   /** Done when this returns true; move legs default to "the tool has reached the goal". */
   done?: () => boolean;
+  /** Runs once, as the leg starts (say, switching the wheel hold off). */
+  enter?: () => void;
   /** Runs every update while the leg is active (say, pressing grab once the approach is good). */
   act?: () => void;
   /** Also wait, at the end, for the bus to settle and the tool to catch up with its target. */
   settle?: boolean;
   /** Give up after this long (s). */
   timeout?: number;
+  /** The least time the leg takes (s), so there's time to read about it: once its job is done, it holds still until then. */
+  dwell?: number;
 }
 
 /** The tool target's velocity: linear in the world frame (m/s), angular about the tool's own axes (rad/s). */
@@ -40,8 +44,8 @@ const DEG = Math.PI / 180;
 
 /**
  * Flies the arm through a list of legs, through the same tool target the player steers. Set it as
- * the session's `pilot` and it runs once per control update. The guided demo in the app and the
- * tests both use it, so the demo the player watches is the one the tests prove works.
+ * the session's `pilot` and it runs once per control update. The training in the app and the tests
+ * both use it, so what the player watches is what the tests prove works.
  */
 export class Autopilot {
   state: AutopilotState = 'running';
@@ -56,6 +60,8 @@ export class Autopilot {
   private lastTarget: Pose;
   private lastTime: number;
   private entered = false;
+  /** The current leg's job is done, and it's waiting out its dwell. */
+  private waiting = false;
 
   constructor(
     private readonly session: Session,
@@ -86,11 +92,17 @@ export class Autopilot {
       this.entered = true;
       this.legStart = now;
       this.from = s.target;
+      leg.enter?.();
     }
     const elapsed = now - this.legStart;
+    if (this.waiting) {
+      this.measureMotion(now);
+      if (elapsed >= (leg.dwell ?? 0)) this.advance();
+      return;
+    }
     if (elapsed > (leg.timeout ?? 90)) return this.fail(`${leg.caption}: timed out`);
     // A leg whose job is done (say, the latch has closed) ends before its goal is asked for again.
-    if (leg.done?.() && !leg.settle) return this.advance();
+    if (leg.done?.() && !leg.settle) return this.finish(elapsed);
 
     const goal = leg.goal?.();
     if (goal && s.armFree) {
@@ -105,12 +117,19 @@ export class Autopilot {
     this.measureMotion(now);
 
     const finished = leg.done ? leg.done() : goal ? this.reached(goal) : true;
-    if (finished && (!leg.settle || this.settled(elapsed))) this.advance();
+    if (finished && (!leg.settle || this.settled(elapsed))) this.finish(elapsed);
+  }
+
+  /** The leg's job is done: on to the next, once its dwell is up. */
+  private finish(elapsed: number): void {
+    if (elapsed >= (this.legs[this.index].dwell ?? 0)) this.advance();
+    else this.waiting = true;
   }
 
   private advance(): void {
     this.index++;
     this.entered = false;
+    this.waiting = false;
   }
 
   private fail(reason: string): void {
@@ -213,14 +232,14 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: `Move over ${label}’s pin`,
     keys: 'W A S D · Q E',
-    note: 'Move first, turn later. Stop 25 cm out.',
+    note: 'W A S D and Q E move the target, and the arm follows it. Move first, turn later: stop 25 cm above the pin.',
     goal: () => ({ pos: onPin(LINE_UP)().pos, quat: session.target.quat }),
     done: () => vnorm(vsub(toolPose(session).pos, onPin(LINE_UP)().pos)) < 0.02,
   });
   legs.push({
     caption: 'Point the tool down the pin',
     keys: 'I K · J L · U O',
-    note: 'Turn until the pin sits on the tool camera’s crosshair.',
+    note: 'I J K L and U O turn the tool. Turn until the pin sits on the crosshair in the tool camera.',
     goal: onPin(LINE_UP),
     turnRate: 10 * DEG,
   });
@@ -238,7 +257,7 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: 'Close in slowly',
     keys: 'F · Shift + W',
-    note: 'Under 3 cm/s. With F on, W moves straight along the tool.',
+    note: 'F makes W move straight along the tool. Hold Shift to creep in, under 3 cm/s, until the ball is in the flashing ring.',
     goal: () => {
       if (closing < 0) closing = session.data.time;
       standoff = Math.max(0, LINE_UP - CLOSING_SPEED * (session.data.time - closing));
@@ -256,17 +275,17 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: 'Grab',
     keys: 'Space',
-    note: 'The jaws close on the pin and clamp it.',
+    note: 'The crosshair turned green, so Space grabbed. The jaws swing shut on the ball and pull it in.',
     done: held,
     timeout: 20,
   });
 
   // Lift it clear, turn it to face out the way its bay wants, carry it round, line it up.
-  legs.push({ caption: `Lift ${label} clear`, keys: 'E', note: 'Up and away before turning: it’s 60 cm wide.', goal: from(() => [0, 0, 0.22]) });
+  legs.push({ caption: `Lift ${label} clear`, keys: 'E', note: 'E lifts it. Up and away before turning: the panel is 60 cm wide.', goal: from(() => [0, 0, 0.22]) });
   legs.push({
     caption: 'Turn it to face out',
     keys: 'U O',
-    note: 'Square it up here, where there’s room.',
+    note: 'U O roll it round to face out, the way its bay wants. Do it here, where there’s room.',
     goal: () => ({ pos: session.target.pos, quat: seat(0)().quat }),
     turnRate: 10 * DEG,
   });
@@ -289,7 +308,7 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: 'Ease it in',
     keys: 'Shift + W A S D',
-    note: 'Under 3 cm/s. Within 5 cm and 10°, the latch pulls it home.',
+    note: 'Hold Shift and push it into the ghost, under 3 cm/s. Within 5 cm and 10°, the latch pulls it home.',
     goal: seat(-0.01),
     speed: CLOSING_SPEED,
     done: () => assembly.next > k,
@@ -300,7 +319,7 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: 'Latched! Back off the pin',
     keys: 'F · S',
-    note: 'The bay holds the panel now. Back straight off along the tool.',
+    note: 'The bay holds the panel now, and the jaws let go. Back straight off along the tool.',
     goal: from((start) => vscale(qrotate(start.quat, [0, 0, 1]), -0.12)),
   });
   legs.push({ caption: `Back away from ${slot.bay}`, keys: 'W A S D', note: 'Clear the panel before swinging anywhere.', goal: from(() => vscale(qrotate(sitePose(session, slot.baySite).quat, [0, 1, 0]), 0.3)) });

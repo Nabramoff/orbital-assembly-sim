@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import wasmUrl from '@mujoco/mujoco/mujoco.wasm?url';
 import { loadModel, loadMujoco } from './sim/mujoco';
 import { modelFiles } from './sim/models';
-import { add, measureMomentum, norm, sub, subtreeAngularMomentum, type Momentum, type Vec3 } from './sim/momentum';
+import { measureMomentum } from './sim/momentum';
 import { planSteps } from './sim/loop';
 import { Session } from './sim/session';
 import { CAPTURE_ENVELOPE, type Approach } from './sim/grapple';
@@ -12,7 +12,6 @@ import { LEVEL1 } from './sim/level';
 import { LEO_400 } from './sim/orbit';
 import type { MissionState } from './sim/mission';
 import { Autopilot, panelLegs, type Motion } from './sim/autopilot';
-import { DEMOS } from './sim/demos';
 import { mat3ToQuat, qrotate, readV3, vadd, vcross, vdot, vlerp, vnorm, vscale, vsub, type V3 } from './math';
 import { DEFAULT_PROFILE } from './control/profile';
 import { DEFAULT_ATTITUDE } from './control/attitude';
@@ -34,34 +33,24 @@ import { Coach } from './ui/coach';
 import { Landing } from './ui/landing';
 import { EndCard, type EndCardContent } from './ui/endCard';
 import { ScreenLabels } from './ui/labels';
-import { Callout, Help, Panel, Toast, fixed, sci, type Tone } from './ui/panels';
-import { Training } from './tutor/training';
+import { Callout, Help, Panel, Toast, fixed, type Tone } from './ui/panels';
 import { Level1Tutor, type Level1App } from './tutor/level1';
 
-/** What the URL asks for: `?mission=training`, `demo` or `solar`. With nothing, the landing page opens over Mission 1. */
+/** What the URL asks for: `?mission=training` or `solar`. With nothing, the landing page opens over Mission 1. */
 const PICKED = missionFromUrl();
 const MISSION: MissionSpec = PICKED ?? missionById('solar')!;
-const TRAINING = MISSION.id === 'training';
 /** `?debug` shows the physics timing. */
 const DEBUG = new URLSearchParams(window.location.search).has('debug');
 
-const SCENE = TRAINING
-  ? {
-      camera: [3.6, -3.9, 2.4] as const,
-      /** Offset from the system's centre of mass to the point the camera orbits: the arm's workspace. */
-      viewOffset: [0.45, 0.1, 0.1] as V3,
-      // The sun sits 18° above the local horizon, off to the camera's left, so the hardware is
-      // side-lit with long shadows and the day/night line shows near the far horizon.
-      sun: new THREE.Vector3(-0.36, -0.88, 0.31),
-    }
-  : {
-      // From in front and a little to the right, so both bays and both panels are in view: bay 1
-      // (+y) on the right, bay 2 on the left.
-      camera: [4.4, 1.2, 2.2] as const,
-      viewOffset: [0.3, 0, 0.1] as V3,
-      // Sun from the front, the right and above: the arm's workspace and bay 1 in sunlight.
-      sun: new THREE.Vector3(0.62, 0.55, 0.56).normalize(),
-    };
+const SCENE = {
+  // From in front and a little to the right, so both bays and both panels are in view: bay 1 (+y)
+  // on the right, bay 2 on the left.
+  camera: [4.4, 1.2, 2.2] as const,
+  /** Offset from the system's centre of mass to the point the camera orbits: the arm's workspace. */
+  viewOffset: [0.3, 0, 0.1] as V3,
+  // Sun from the front, the right and above: the arm's workspace and bay 1 in sunlight.
+  sun: new THREE.Vector3(0.62, 0.55, 0.56).normalize(),
+};
 
 /** At 1 kHz this is 50 ms of simulated time per frame; below ~20 fps the sim runs in slow motion. */
 const MAX_STEPS_PER_FRAME = 50;
@@ -103,12 +92,8 @@ const HELP: Section[] = [
     title: 'View and game',
     keys: [
       ['C', 'camera insets'],
-      ...(TRAINING
-        ? ([['1 2', 'demo moves: sweep, loop']] as [string, string][])
-        : ([
-            ['G', 'tips on or off'],
-            ['N', 'sandbox: nothing fails or scores'],
-          ] as [string, string][])),
+      ['G', 'tips on or off'],
+      ['N', 'sandbox: nothing fails or scores'],
       ['P', 'pause'],
       ['V', 'music on or off'],
       ['⌫', 'restart'],
@@ -116,19 +101,15 @@ const HELP: Section[] = [
       ['Drag, scroll', 'orbit the camera, zoom'],
     ],
   },
-  ...(TRAINING
-    ? []
-    : [
-        {
-          title: 'Mission 1',
-          keys: [
-            ['Grab', `within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s`],
-            ['Latch', `within ${LEVEL1.latch.distance * 100} cm and ${LEVEL1.latch.angleDeg}° of the bay, under ${LEVEL1.latch.speed * 100} cm/s`],
-            ['Fail', 'hit anything faster than 5 cm/s'],
-            ['Score', 'quicker, steadier, less energy and fuel'],
-          ] as [string, string][],
-        },
-      ]),
+    {
+      title: 'Mission 1',
+      keys: [
+        ['Grab', `within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s`],
+        ['Latch', `within ${LEVEL1.latch.distance * 100} cm and ${LEVEL1.latch.angleDeg}° of the bay, under ${LEVEL1.latch.speed * 100} cm/s`],
+        ['Fail', 'hit anything faster than 5 cm/s'],
+        ['Score', 'quicker, steadier, less energy and fuel'],
+      ] as [string, string][],
+    },
 ];
 
 /** Minutes and seconds, e.g. 4:07. */
@@ -198,9 +179,8 @@ async function main(): Promise<void> {
   const model = loadModel(mj, modelFiles, MISSION.file!);
   const data = new mj.MjData(model);
   const dt: number = model.opt.timestep;
-  const session = new Session(mj, model, data, TRAINING ? {} : { assembly: LEVEL1 });
+  const session = new Session(mj, model, data, { assembly: LEVEL1 });
   const { servicer, grapple, assembly, mission, rcs, attitude } = session;
-  if (!assembly) mission.mode = 'sandbox'; // the training has no mission to fail
   /** What to call a grapple target: "panel 1", or "box". */
   const targetName = (t: number) => assembly?.order.find((o) => o.target === t)?.label ?? 'box';
   const theTarget = (t: number) => (assembly ? targetName(t) : 'the box');
@@ -279,21 +259,6 @@ async function main(): Promise<void> {
     { key: 'wheels', label: 'Wheels', bars: ['x', 'y', 'z'] },
     { key: 'rcs', label: 'Thrusters' },
   ]);
-  // The momentum bookkeeping is what the lessons are about; in a mission it's one panel too many.
-  const momentumPanel = TRAINING
-    ? new Panel(
-        left,
-        'Momentum',
-        [
-          { key: 'arm', label: 'Arm' },
-          { key: 'bus', label: 'Bus' },
-          { key: 'wheels', label: 'Wheels' },
-          { key: 'outside', label: 'From outside' },
-          { key: 'drift', label: 'Drift' },
-        ],
-        'N·m·s',
-      )
-    : null;
   const missionPanel = assembly
     ? new Panel(right, 'Solar panels', [
         { key: 'panels', label: 'Installed', big: true },
@@ -325,7 +290,6 @@ async function main(): Promise<void> {
   const endCard = new EndCard(document.getElementById('endcard')!);
 
   // ---- State and switches
-  let reference: Momentum = measureMomentum(mj, model, data);
   let userPaused = false;
   let xray = false;
   let fineLock = false;
@@ -346,6 +310,8 @@ async function main(): Promise<void> {
   const app: Level1App = {
     session,
     setFrame: (frame) => setSteer(frame),
+    setHold: (on) => setHold(on),
+    setRcs: (on) => setRcs(on),
     flash: (code) => keycaps.flash(code, 900),
     say: (text, tone, ms) => toast.say(text, tone, ms),
     get warp() {
@@ -356,22 +322,6 @@ async function main(): Promise<void> {
     },
   };
   const tutor = assembly ? new Level1Tutor(app, coach) : null;
-  const training = TRAINING
-    ? new Training(
-        {
-          session,
-          setHold: (on) => setHold(on),
-          setRcs: (on) => setRcs(on),
-          attitudeDeg: () => vnorm(attitude.error(data)) * DEG,
-          pinDistance: () => (grapple.state === 'open' ? (grapple.approach(data)?.distance ?? null) : null),
-          startMission: () => {
-            setLastMission('solar');
-            window.location.assign(missionUrl('solar'));
-          },
-        },
-        coach,
-      )
-    : null;
 
   // ---- The landing page's backdrop: until the first run starts, the autopilot fits panel 1 over
   // and over (unscored) while the camera circles. No HUD and no guides, just the spacecraft.
@@ -430,7 +380,6 @@ async function main(): Promise<void> {
   /** Back to the start: the sim, the readouts, and the guide. */
   const restart = () => {
     session.reset();
-    reference = measureMomentum(mj, model, data);
     const b = servicer.bus;
     busGhost.position.set(...readV3(data.xpos, 3 * b));
     busGhost.quaternion.set(data.xquat[4 * b + 1], data.xquat[4 * b + 2], data.xquat[4 * b + 3], data.xquat[4 * b]);
@@ -441,7 +390,6 @@ async function main(): Promise<void> {
     missAt = -Infinity;
     callout.hide();
     tutor?.reset();
-    training?.restartLesson();
   };
 
   /** Why a grab didn't happen, and what would make it: a headline and the numbers. */
@@ -534,6 +482,7 @@ async function main(): Promise<void> {
   };
   const toggleMode = () => {
     if (!assembly) return;
+    if (inTraining()) return toast.say('Training isn’t scored. For a scored run, start Mission 1 from the menu (M).', 'normal', 5000);
     mission.mode = mission.mode === 'mission' ? 'sandbox' : 'mission';
     restart();
     toast.say(
@@ -568,9 +517,7 @@ async function main(): Promise<void> {
     { code: 'KeyH', label: 'H', text: 'wheels', title: 'Wheel hold on or off (H)', onPress: toggleHold },
     { code: 'KeyR', label: 'R', text: 'thrusters', title: 'Thrusters on or off (R)', onPress: toggleRcs },
     { code: 'KeyC', label: 'C', text: 'cameras', title: 'Camera insets: both, tool camera only, none (C)', onPress: cycleCams },
-    ...(TRAINING
-      ? DEMOS.map((d, i): Action => ({ code: `Digit${i + 1}`, label: String(i + 1), text: d.label.toLowerCase(), title: d.summary, onPress: () => session.play(d.id) }))
-      : [{ code: 'KeyG', label: 'G', text: 'tips', title: 'Tips on or off (G)', onPress: toggleTips } as Action]),
+    { code: 'KeyG', label: 'G', text: 'tips', title: 'Tips on or off (G)', onPress: toggleTips },
     { code: 'KeyV', label: 'V', text: 'music', title: 'Ambient music on or off (V)', onPress: toggleMusic },
     { code: 'KeyP', label: 'P', text: 'pause', title: 'Pause or resume (P)', onPress: togglePause },
     { code: 'Backspace', label: '⌫', text: 'restart', title: 'Back to the start (Backspace)', onPress: restart },
@@ -590,16 +537,21 @@ async function main(): Promise<void> {
   keycaps.setOn('KeyV', musicOn);
   showMusic.push((on) => keycaps.setOn('KeyV', on));
 
-  /** Starts what the landing page (or the URL) picked: the demo, the mission, or the lessons. */
+  /** Starts what the landing page (or the URL) picked: the training, or the mission. The training isn't scored. */
   startLevel = (m: MissionSpec) => {
     current = m;
     setLastMission(m.id);
     landing.hide();
     leaveAttract();
-    if (tutor) tutor.mode = m.id === 'demo' ? 'demo' : 'solo';
+    mission.mode = m.id === 'training' ? 'sandbox' : 'mission';
+    if (tutor) tutor.mode = m.id === 'training' ? 'training' : 'solo';
+    // Every start is the same, wheel hold on and thrusters off, whatever the last run left (the training ends with them on).
+    setHold(true);
+    setRcs(false);
     restart();
-    training?.start();
   };
+  /** The run on now is the training. */
+  const inTraining = () => current?.id === 'training';
 
   /** How the run went, over the scene. */
   const showEnd = () => {
@@ -607,14 +559,17 @@ async function main(): Promise<void> {
     const st = mission.stats;
     const complete = mission.state === 'complete';
     const scored = mission.mode === 'mission';
-    const helped = (tutor?.demoPanels ?? 0) > 0;
+    const training = inTraining();
+    const byAutopilot = tutor?.autopilotPanels ?? 0;
     const content: EndCardContent = {
-      title: complete ? 'Panels installed' : 'Mission failed',
+      title: complete ? (training ? 'Training complete' : 'Panels installed') : 'Mission failed',
       tone: complete ? 'good' : 'alarm',
       summary: complete
-        ? helped
-          ? 'The servicer has power again. The autopilot fitted panel 1, and you fitted panel 2.'
-          : 'Both panels are in, and the servicer has power again.'
+        ? byAutopilot >= assembly.count
+          ? 'The autopilot fitted both panels. Now try Mission 1 yourself.'
+          : byAutopilot > 0
+            ? `The autopilot fitted panel 1, and you fitted panel 2.${training ? ' Ready for Mission 1?' : ''}`
+            : 'Both panels are in, and the servicer has power again.'
         : `${capitalize(mission.failure ?? 'the run ended')}.`,
       score: complete && scored ? mission.score().toLocaleString('en-US') : null,
       rows: [
@@ -627,12 +582,19 @@ async function main(): Promise<void> {
         ['Hardest bump', st.fastestImpact > 0.001 ? `${fixed(st.fastestImpact * 100, 1)} cm/s` : 'none'],
         ...(session.orbit.enabled ? ([['Physics', '400 km orbit']] as [string, string][]) : []),
       ],
-      actions: [
-        { label: 'Fly again', primary: true, onClick: () => restart() },
-        { label: 'Menu', onClick: () => openMenu() },
-      ],
+      actions:
+        training && complete
+          ? [
+              { label: 'Start Mission 1', primary: true, onClick: () => startLevel?.(missionById('solar')!) },
+              { label: 'Train again', onClick: () => restart() },
+              { label: 'Menu', onClick: () => openMenu() },
+            ]
+          : [
+              { label: 'Fly again', primary: true, onClick: () => restart() },
+              { label: 'Menu', onClick: () => openMenu() },
+            ],
     };
-    if (complete && !scored) content.note = 'Sandbox runs aren’t scored.';
+    if (complete && !scored) content.note = training ? 'Training isn’t scored.' : 'Sandbox runs aren’t scored.';
     endCard.show(content);
   };
 
@@ -649,14 +611,12 @@ async function main(): Promise<void> {
       if (landing.key(event)) event.preventDefault();
       return;
     }
-    const demo = TRAINING ? DEMOS[Number(event.key) - 1] : undefined;
     let handled = true;
     if (event.key === '?') help.toggle();
     else if (event.key === 'Escape' && help.open) help.toggle(false);
     else if (event.key === 'Escape' && endCard.open) endCard.hide();
-    else if (demo) session.play(demo.id);
     else if (event.code === 'Space') grab();
-    else if (event.code === 'KeyG') (assembly ? toggleTips : grab)();
+    else if (event.code === 'KeyG') toggleTips();
     else if (event.code === 'KeyH') toggleHold();
     else if (event.code === 'KeyR') toggleRcs();
     else if (event.code === 'KeyF') toggleSteer();
@@ -676,7 +636,7 @@ async function main(): Promise<void> {
   });
 
   // Debug handle for poking at the sim from the console.
-  Object.assign(window, { sim: { mj, model, data, session, view, tutor, training, landing, music, measure: () => measureMomentum(mj, model, data) } });
+  Object.assign(window, { sim: { mj, model, data, session, view, tutor, landing, music, measure: () => measureMomentum(mj, model, data) } });
 
   // ---- Loop
   const focus = new THREE.Vector3();
@@ -705,7 +665,7 @@ async function main(): Promise<void> {
 
   /** Turns held keys into a jog, unless something else is flying the arm or the menu is up. */
   const updateJog = () => {
-    if (!landing.open && tutor?.stage === 'demo' && (keys.active || target.dragged)) tutor.takeOver();
+    if (!landing.open && tutor && tutor.stage !== 'play' && (keys.active || target.dragged)) tutor.takeOver();
     if (landing.open || runOver() || session.pilot) {
       session.jog = { linear: ZERO, angular: ZERO };
       return;
@@ -788,6 +748,8 @@ async function main(): Promise<void> {
     let tone: Tone = 'warn';
     if (rcs.mode === 'fault') [text, tone] = ['A thruster is stuck open', 'alarm'];
     else if (rcs.mode === 'recovering') [text, tone] = ['Thrusters firing to stop the tumble', 'warn'];
+    // While the training's autopilot flies, the coach card tells it: no "press H" over its own steps.
+    else if (tutor?.stage === 'watch') text = '';
     else if (mission.tumbling && !attitude.enabled) [text, tone] = ['Drifting: press H for the wheel hold', 'warn'];
     else if (mission.tumbling && !rcs.enabled) [text, tone] = ['Tumbling: press R for the thrusters', 'alarm'];
     else if (mission.tumbling) [text, tone] = ['Tumbling', 'alarm'];
@@ -801,7 +763,7 @@ async function main(): Promise<void> {
     const list: [string, Tone][] = [];
     if (userPaused) list.push(['Paused', 'warn']);
     if (session.orbit.enabled) list.push(['In orbit', 'normal']);
-    if (assembly && mission.mode === 'sandbox') list.push(['Sandbox', 'muted']);
+    if (assembly && mission.mode === 'sandbox' && !inTraining()) list.push(['Sandbox', 'muted']);
     if (warp > 1) list.push([`${warp}× speed`, 'warn']);
     const key = list.map(([text]) => text).join('|');
     if (modes.dataset.key === key) return;
@@ -817,7 +779,7 @@ async function main(): Promise<void> {
     );
   };
 
-  const updateHud = (momentum: Momentum | null, approach: Approach | null) => {
+  const updateHud = (approach: Approach | null) => {
     updateModes();
     const wheels = attitude.wheels;
     const error = vnorm(attitude.error(data)) * DEG;
@@ -835,25 +797,6 @@ async function main(): Promise<void> {
     );
     attitudePanel.set('rcs', ...rcsStatus());
 
-    if (momentumPanel && momentum) {
-      const lArm = subtreeAngularMomentum(model, data, servicer.armRoot);
-      let lWheels: Vec3 = [0, 0, 0];
-      for (const wheel of servicer.wheelBodies) lWheels = add(lWheels, subtreeAngularMomentum(model, data, wheel));
-      const lBus = sub(sub(momentum.angular, lArm), lWheels);
-      // Left alone, the total angular momentum can't change. The thrusters, and in orbit Earth's
-      // pull, push from outside; what they add is booked, so the check becomes a balance: the
-      // change, less theirs, should still be nothing.
-      const fromOutside: Vec3 = add(session.orbit.enabled ? session.orbit.impulse().angular : [0, 0, 0], rcs.impulse(data.time).angular);
-      const pushed = norm(fromOutside) > 0;
-      const drift = norm(sub(sub(momentum.angular, reference.angular), fromOutside));
-      momentumPanel.set('arm', fixed(norm(lArm), 3));
-      momentumPanel.set('bus', fixed(norm(lBus), 3));
-      momentumPanel.set('wheels', fixed(norm(lWheels), 3));
-      momentumPanel.set('outside', pushed ? fixed(norm(fromOutside), 3) : '—', pushed ? 'normal' : 'muted');
-      momentumPanel.setLabel('drift', pushed ? 'Unaccounted' : 'Drift');
-      momentumPanel.set('drift', sci(drift), drift < 1e-5 ? 'muted' : 'warn');
-      momentumPanel.setBadge(pushed ? 'Balanced' : 'Conserved', drift < 1e-5 ? 'muted' : 'warn');
-    }
 
     if (missionPanel && assembly) {
       const st = mission.stats;
@@ -864,8 +807,8 @@ async function main(): Promise<void> {
             ? ['Failed', 'alarm']
             : mission.tumbling
               ? ['Tumbling', 'alarm']
-              : tutor?.stage === 'demo'
-                ? ['Demo', 'warn']
+              : inTraining()
+                ? ['Training', 'warn']
                 : mission.mode === 'sandbox'
                   ? ['Sandbox', 'muted']
                   : ['', 'normal'];
@@ -912,8 +855,6 @@ async function main(): Promise<void> {
         labels.show(o.label, capitalize(o.label), pin, k === assembly.next ? 'warn' : 'normal');
       });
       if (points && assembly.phase === 'assembling') labels.show('bay', capitalize(assembly.order[assembly.next].bay), points.bay, 'warn');
-    } else if (TRAINING && grapple.state === 'open') {
-      labels.show('pin', 'Grapple pin', readV3(data.site_xpos, 3 * grapple.targets[0].fixture), 'warn');
     }
     labels.end();
   };
@@ -921,8 +862,7 @@ async function main(): Promise<void> {
   /** The tutorial is taking the player to a pin: the target flashes, to show where the pin goes. */
   const guidingToPin = () => {
     if (attract || landing.open || runOver() || grapple.state !== 'open') return false;
-    if (training) return training.pinLesson;
-    return !!tutor && (tutor.stage === 'demo' || tutor.tips);
+    return !!tutor && (tutor.stage !== 'play' || tutor.tips);
   };
 
   const calloutAt = new THREE.Vector3();
@@ -1003,13 +943,11 @@ async function main(): Promise<void> {
     }
 
     // Fresh positions and velocities for rendering, readouts and the guides.
-    const momentum = momentumPanel ? measureMomentum(mj, model, data) : null;
     const toolPos = readV3(data.site_xpos, 3 * servicer.toolSite);
     const approach = grapple.state !== 'latched' ? grapple.approach(data) : null;
     const alignment = assembly?.alignment(data) ?? null;
     if (!landing.open) {
       tutor?.update(approach, alignment);
-      training?.update(now / 1000);
       noticeEvents();
     }
 
@@ -1041,10 +979,10 @@ async function main(): Promise<void> {
       for (const mesh of wheelMeshes[i]) mesh.material.emissive.setRGB(0, 0, 0).lerp(w.fill < 0.7 ? wheelBusy : wheelFull, Math.min(1, w.fill / 0.7));
     });
 
-    // The keys on screen: the ones held, or the ones the demo would be holding.
+    // The keys on screen: the ones held, or the ones the autopilot would be holding.
     const lit = new Set(keys.codes);
     if (lit.has('ShiftRight')) lit.add('ShiftLeft');
-    if (tutor?.stage === 'demo' && tutor.autopilot && !paused()) for (const code of demoKeys(tutor.autopilot.motion)) lit.add(code);
+    if (tutor?.stage === 'watch' && tutor.autopilot && !paused()) for (const code of demoKeys(tutor.autopilot.motion)) lit.add(code);
     keycaps.setPressed(lit);
     if (landing.open) landing.setPressed(lit);
 
@@ -1069,7 +1007,7 @@ async function main(): Promise<void> {
 
     if (now - lastHud > 100 && !landing.open) {
       lastHud = now;
-      updateHud(momentum, approach);
+      updateHud(approach);
       updateAlert();
     }
     requestAnimationFrame(frame);

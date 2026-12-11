@@ -4,17 +4,16 @@ import type { BayAlignment } from '../sim/assembly';
 import { Autopilot, panelLegs, type Leg } from '../sim/autopilot';
 import type { Coach, CoachAction } from '../ui/coach';
 import type { Tone } from '../ui/panels';
+import { paced, trainingLegs, type TrainingHooks } from './training';
 
-/** demo: the autopilot fits panel 1, captioned · play: the player flies, with tips. */
-export type Level1Stage = 'demo' | 'play';
+/** watch: the autopilot flies, captioned · handover: it has fitted panel 1, and offers panel 2 · play: the player flies, with tips. */
+export type Level1Stage = 'watch' | 'handover' | 'play';
 
-/** What the tutor needs from the app. */
-export interface Level1App {
+/** What the tutor needs from the app: the training's switches, and these. */
+export interface Level1App extends TrainingHooks {
   readonly session: Session;
   /** Which way the move keys steer: by the view, or by the tool. */
   setFrame(frame: 'view' | 'tool'): void;
-  /** Lights a key cap for a moment, as if it had been pressed. */
-  flash(code: string): void;
   say(text: string, tone?: Tone, ms?: number): void;
   /** Sim speed: 1 is real time. */
   warp: number;
@@ -27,18 +26,19 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const usesToolFrame = (leg: Leg | null) => !!leg && /(^|\s)F(\s|$)/.test(leg.keys);
 
 /**
- * Mission 1's guide, in the coach card. In the demo, the autopilot fits panel 1 one step at a time,
- * captioned, with the keys it would be pressing lit on screen; any key, a drag of the target, or
- * "Take over" hands the arm back. Then (or straight away, in the mission proper) tips that follow
- * what the player is doing.
+ * Mission 1's guide, in the coach card. In the training, the autopilot shows what the wheels and
+ * thrusters do, then fits panel 1 one step at a time, captioned, with the keys it would be pressing
+ * lit on screen. Then the player fits panel 2, or watches the autopilot fit that one too. A move key,
+ * a drag of the target, or "Take over" hands the arm back at any point. From then on (or from the
+ * start, in the mission proper) tips follow what the player is doing.
  */
 export class Level1Tutor {
-  /** 'demo': every run starts with the autopilot fitting panel 1. 'solo': the player fits both. */
-  mode: 'demo' | 'solo' = 'solo';
+  /** 'training': every run starts with the autopilot showing how. 'solo': the player fits both panels. */
+  mode: 'training' | 'solo' = 'solo';
   stage: Level1Stage = 'play';
   autopilot: Autopilot | null = null;
   /** How many panels the autopilot put in this run (for the end card). */
-  demoPanels = 0;
+  autopilotPanels = 0;
   tips = true;
   private lastNext = 0;
   private latchedAt = -Infinity;
@@ -49,27 +49,39 @@ export class Level1Tutor {
     private readonly coach: Coach,
   ) {}
 
-  /** After the session restarts: in the demo the autopilot takes the arm again; otherwise straight to flying. */
+  /** After the session restarts: in the training the autopilot takes the arm again; otherwise straight to flying. */
   reset(): void {
     const s = this.app.session;
-    this.demoPanels = 0;
+    this.autopilotPanels = 0;
     this.lastNext = 0;
     this.latchedAt = -Infinity;
-    this.lastLeg = -1;
     this.app.warp = 1;
-    this.autopilot = this.mode === 'demo' ? new Autopilot(s, panelLegs(s, 0)) : null;
-    s.pilot = this.autopilot;
-    this.stage = this.autopilot ? 'demo' : 'play';
+    this.fly(this.mode === 'training' ? trainingLegs(s, this.app) : null);
   }
 
-  /** Hands the arm back to the player, wherever the demo had got to. */
+  /** Puts the autopilot on these legs, or with none gives the arm to the player. */
+  private fly(legs: Leg[] | null): void {
+    const s = this.app.session;
+    this.autopilot = legs ? new Autopilot(s, legs) : null;
+    s.pilot = this.autopilot;
+    this.lastLeg = -1;
+    this.stage = legs ? 'watch' : 'play';
+  }
+
+  /** Hands the arm back to the player, wherever the training had got to. */
   takeOver(message = 'You have the controls.'): void {
-    if (this.stage !== 'demo') return;
-    this.app.session.pilot = null;
-    this.autopilot = null;
+    if (this.stage === 'play') return;
+    this.fly(null);
     this.app.warp = 1;
-    this.stage = 'play';
+    // The training may have switched the wheel hold off; a player starts with it on.
+    if (!this.app.session.attitude.enabled) this.app.setHold(true);
     this.app.say(message, 'normal', 6000);
+  }
+
+  /** After the training's panel: the autopilot fits the next one too. */
+  watchNext(): void {
+    const s = this.app.session;
+    this.fly(paced(panelLegs(s, s.assembly!.next)));
   }
 
   /** Call every frame, with the grapple's approach and the held panel's alignment (or null). */
@@ -78,24 +90,28 @@ export class Level1Tutor {
     const assembly = s.assembly!;
     if (assembly.next > this.lastNext) {
       this.latchedAt = s.data.time;
-      if (this.stage === 'demo') this.demoPanels = assembly.next;
+      if (this.stage === 'watch') this.autopilotPanels = assembly.next;
     }
     this.lastNext = assembly.next;
 
-    if (this.stage === 'demo') {
+    if (this.stage === 'watch') {
       const pilot = this.autopilot!;
-      if (pilot.state === 'running') return this.showDemo(pilot);
+      if (pilot.state === 'running') return this.showWatch(pilot);
       this.app.setFrame('view');
-      this.latchedAt = -Infinity; // the demo has already backed off and brought the arm home
-      if (pilot.state === 'done') this.takeOver('Panel 1 is in. Your turn: panel 2 goes in bay 2, on the left.');
-      else this.takeOver(`The demo stopped (${pilot.failure}). You have the controls.`);
+      this.latchedAt = -Infinity; // the autopilot has already backed off and brought the arm home
+      if (pilot.state === 'failed') this.takeOver(`The autopilot stopped (${pilot.failure}). You have the controls.`);
+      else {
+        this.fly(null);
+        if (assembly.phase !== 'complete') this.stage = 'handover';
+      }
     }
+    if (this.stage === 'handover') return this.showHandover();
     this.showPlay(approach, alignment);
   }
 
-  private showDemo(pilot: Autopilot): void {
+  private showWatch(pilot: Autopilot): void {
     const leg = pilot.leg;
-    // The demo steers by the tool where a person would (closing in on the pin, backing off it).
+    // The autopilot steers by the tool where a person would (closing in on the pin, backing off it).
     if (pilot.index !== this.lastLeg) {
       const before = usesToolFrame(pilot.legs[this.lastLeg] ?? null);
       const now = usesToolFrame(leg);
@@ -113,10 +129,26 @@ export class Level1Tutor {
       body: leg.note,
       keys: leg.keys || undefined,
       actions: [
-        { label: 'Take over', primary: true, onClick: () => this.takeOver() },
         { label: `Speed ${warp}×`, onClick: () => (this.app.warp = WARPS[(WARPS.indexOf(warp) + 1) % WARPS.length]) },
+        { label: 'Take over', onClick: () => this.takeOver() },
       ],
       progress: pilot.index / pilot.legs.length,
+    });
+  }
+
+  /** Panel 1 is in: the player's turn, or the autopilot's again. */
+  private showHandover(): void {
+    const assembly = this.app.session.assembly!;
+    const slot = assembly.order[assembly.next];
+    this.coach.show({
+      title: 'Your turn',
+      body: `${capitalize(slot.label)} goes in ${slot.bay}, on the left. Fly it in yourself, with tips along the way, or watch the autopilot fit this one too.`,
+      tone: 'good',
+      actions: [
+        { label: 'Fly it myself', primary: true, onClick: () => this.takeOver('You have the controls. The tips show what to do next.') },
+        { label: 'Watch it', onClick: () => this.watchNext() },
+      ],
+      progress: assembly.next / assembly.count,
     });
   }
 
