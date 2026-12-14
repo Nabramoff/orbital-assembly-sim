@@ -1,0 +1,33 @@
+<mujoco>
+  <!--
+    A dead satellite, 0.6 x 0.6 x 0.5 m and 60 kg, spinning slowly about its vertical axis (z, the
+    axis of most inertia, so the spin is stable): its attitude control failed and it never stopped.
+    In its own frame: z up the spin axis, x toward the grapple pin.
+      - The grapple pin stands on the top deck 20 cm off the spin axis, pointing up (+z), the same
+        pin as the solar panels'. At 4°/s it sweeps a 20 cm circle at about 1.4 cm/s, and turns
+        about its own axis at the same 4°/s: the tool has to turn with it to grab it.
+      - The rest is set dressing: a launch-adapter ring on the bottom, a stub of a solar array that
+        never deployed, an antenna and a star tracker, kept clear of the pin's side of the deck.
+    The start pose and spin live in tumbler.xml's keyframe; the pose here is the same.
+  -->
+  <body name="satellite" pos="1.05 0 -0.15">
+    <freejoint name="satellite"/>
+    <inertial pos="0 0 0" mass="60" diaginertia="3.05 3.05 3.6"/>
+    <geom name="satellite" class="payload" type="box" size="0.3 0.3 0.25" mass="0"/>
+    <!-- Top and bottom decks, white; the launch-adapter ring under the bottom deck. -->
+    <geom class="visual" type="box" pos="0 0 0.252" size="0.29 0.29 0.002" material="paint_white"/>
+    <geom class="visual" type="box" pos="0 0 -0.252" size="0.29 0.29 0.002" material="paint_white"/>
+    <geom class="visual" type="cylinder" fromto="0 0 -0.254 0 0 -0.29" size="0.19" material="aluminum"/>
+    <!-- A folded solar array on the -y side, stowed and useless now. -->
+    <geom class="visual" type="box" pos="0 -0.305 0" size="0.26 0.004 0.21" material="solar_cells"/>
+    <!-- An antenna and a star tracker on the top deck, on the far side from the pin. -->
+    <geom class="visual" type="cylinder" fromto="-0.16 0.12 0.254 -0.16 0.12 0.3" size="0.012" material="anodized_dark"/>
+    <geom class="visual" type="cylinder" fromto="-0.16 0.12 0.3 -0.16 0.12 0.31" size="0.07" material="paint_white"/>
+    <geom class="visual" type="cylinder" fromto="-0.2 -0.14 0.254 -0.22 -0.16 0.32" size="0.035" material="black"/>
+    <!-- The grapple fixture: a stalk on the top deck and the panels' pin on it. -->
+    <geom class="fixture_base" fromto="0.2 0 0.25 0.2 0 0.32" size="0.02" mass="0"/>
+    <geom class="grapple_pin" type="cylinder" fromto="0.2 0 0.32 0.2 0 0.41" size="0.015" mass="0"/>
+    <geom class="grapple_pin" type="sphere" pos="0.2 0 0.425" size="0.025" mass="0"/>
+    <site name="satellite_grapple" pos="0.2 0 0.425" size="0.01"/>
+  </body>
+</mujoco>

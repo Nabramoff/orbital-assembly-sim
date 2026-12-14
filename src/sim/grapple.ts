@@ -1,6 +1,6 @@
 import type { MjData, MjModel, Mujoco } from './mujoco';
 import { requireId } from './servicer';
-import { mat3ToQuat, qangle, qconj, qmul, qnormalize, qrotate, readQuat, readV3, vdot, vnorm, vscale, vsub, type Quat, type V3 } from '../math';
+import { mat3ToQuat, qangle, qconj, qexp, qmul, qnormalize, qrotate, readQuat, readV3, vadd, vclamp, vdot, vnorm, vscale, vsub, type Quat, type V3 } from '../math';
 
 /** How close, how square and how slow the approach must be for the latch to start closing. */
 export interface CaptureEnvelope {
@@ -42,6 +42,8 @@ export interface Approach extends CaptureEnvelope {
   /** The pin's own motion (world): its velocity (m/s) and its body's spin (rad/s), to say where it will be. */
   pinVelocity: V3;
   pinSpin: V3;
+  /** The tool's spin relative to the pin's (rad/s, world): ωTool − ωPin. `rateDeg` is its size. */
+  relSpin: V3;
   /** How fast the gap is closing (m/s): the relative velocity along the line to the pin, positive when closing. A fast pass sideways barely counts here, though it does in `speed`. */
   closing: number;
 }
@@ -73,10 +75,43 @@ export interface GrappleSettings {
   /** Give up drawing in after this long (s), or if the pin wanders this far outside the envelope. */
   drawTimeout: number;
   abortFactor: number;
+  /**
+   * While drawing in, the arm heads for where the pin will be this far ahead (s): about how far the
+   * arm trails its target (the motion profile's last stretch, gain 4, is a quarter of a second
+   * behind; the servos a little more). A pin that's turning or drifting is met where it is, not
+   * chased. A pin at rest is unaffected.
+   */
+  drawLead: number;
 }
 
 /** The timeout allows for a keyed fixture's half-turn of the tool about the pin at 20°/s. */
-export const DEFAULT_GRAPPLE: GrappleSettings = { seatTolerance: 0.0015, seatAngle: 0.01, drawTimeout: 12, abortFactor: 1.6 };
+export const DEFAULT_GRAPPLE: GrappleSettings = { seatTolerance: 0.0015, seatAngle: 0.01, drawTimeout: 12, abortFactor: 1.6, drawLead: 0.3 };
+
+/** A prediction never moves a pose further than this (m, rad), however fast the measured motion. */
+export const PREDICTION_BOUND = { pos: 0.02, angle: (6 * Math.PI) / 180 };
+
+/** A pose on a rigid body, and how the body is moving there (world frame). */
+export interface PoseMotion {
+  pos: V3;
+  quat: Quat;
+  /** That point's velocity (m/s). */
+  velocity: V3;
+  /** The body's angular velocity (rad/s). */
+  spin: V3;
+}
+
+/**
+ * Where a point on a rigid body will be `t` seconds on, if the body keeps moving as it is: the point
+ * along its velocity, the frame turned by the spin. Bounded (PREDICTION_BOUND), so a wild measurement
+ * can't throw it far. Only ever a target for the arm: nothing is moved by it.
+ */
+export function predictPose(p: PoseMotion, t: number, bound = PREDICTION_BOUND): { pos: V3; quat: Quat } {
+  if (t <= 0) return { pos: [...p.pos], quat: [...p.quat] };
+  return {
+    pos: vadd(p.pos, vclamp(vscale(p.velocity, t), bound.pos)),
+    quat: qnormalize(qmul(qexp(vclamp(vscale(p.spin, t), bound.angle)), p.quat)),
+  };
+}
 
 /**
  * Finds the model's grapple targets by name: each weld called `grasp` or `grasp_<thing>` holds what
@@ -113,6 +148,8 @@ export class Grapple {
   active = -1;
   /** Targets that can't be grabbed right now (say, a panel that isn't next, or one already latched). */
   readonly disabled = new Set<number>();
+  /** The approach as it was measured when the last grab started: how gently it was taken. */
+  captured: Approach | null = null;
   private readonly tool: number;
   /** Tool point to seat, along the tool axis (m). */
   private readonly seatDepth: number;
@@ -173,26 +210,49 @@ export class Grapple {
       this.grip = qmul(qconj(roll), FLIP);
     }
     this.active = a.target;
+    this.captured = a;
     this.drawStart = data.time;
     this.state = 'drawing';
     return true;
   }
 
-  /** Where the tool should be, while drawing in, for the pin to sit in the seat. */
+  /**
+   * Where the tool should head, while drawing in: seated on the pin as the pin will be `drawLead`
+   * seconds on, so the arm, which trails its target by about that much, meets it there rather than
+   * chasing it. This is the only thing steering the arm while the grapple draws in. Needs current
+   * positions and velocities.
+   */
   drawTarget(data: MjData): { pos: V3; quat: Quat } {
-    const pin = this.sitePose(data, this.targets[this.active].fixture);
+    return this.seatedOn(predictPose(this.motion(data, this.active), this.settings.drawLead));
+  }
+
+  /** The tool's pose with a pin at `pin` sitting in the seat (axes lined up, at the roll it was captured at). */
+  private seatedOn(pin: { pos: V3; quat: Quat }): { pos: V3; quat: Quat } {
     const quat = qmul(pin.quat, this.grip);
     const pos = vsub(pin.pos, vscale(qrotate(pin.quat, [0, 0, 1]), this.seatDepth));
     return { pos, quat };
   }
 
   /**
-   * While drawing in: latches once seated, or gives up after the timeout or if the pin gets away.
-   * Needs current positions (velocities too, for the abort check).
+   * A target's pin as measured now: its pose, its velocity and its body's spin (world). Needs current
+   * positions and velocities.
+   */
+  motion(data: MjData, index: number): PoseMotion {
+    const fixture = this.targets[index].fixture;
+    const pin = this.sitePose(data, fixture);
+    this.mj.mj_objectVelocity(this.model, data, this.mj.mjtObj.mjOBJ_SITE.value, fixture, this.vel, 0);
+    const p = this.vel.GetView() as Float64Array; // angular, then linear
+    return { pos: pin.pos, quat: pin.quat, velocity: [p[3], p[4], p[5]], spin: [p[0], p[1], p[2]] };
+  }
+
+  /**
+   * While drawing in: latches once seated on the pin where it is now (not where it's predicted to
+   * be: the weld closes at the pose the bodies are actually in), or gives up after the timeout or if
+   * the pin gets away. Needs current positions (velocities too, for the abort check).
    */
   update(data: MjData): void {
     if (this.state !== 'drawing') return;
-    const target = this.drawTarget(data);
+    const target = this.seatedOn(this.sitePose(data, this.targets[this.active].fixture));
     const tool = this.sitePose(data, this.tool);
     if (vnorm(vsub(target.pos, tool.pos)) <= this.settings.seatTolerance && qangle(target.quat, tool.quat) <= this.settings.seatAngle) {
       this.closeWeld(data, this.targets[this.active].weld);
@@ -248,7 +308,8 @@ export class Grapple {
     const t = Array.from(this.vel.GetView() as Float64Array);
     this.mj.mj_objectVelocity(this.model, data, site, fixture, this.vel, 0);
     const p = Array.from(this.vel.GetView() as Float64Array);
-    const rateDeg = (vnorm([p[0] - t[0], p[1] - t[1], p[2] - t[2]]) * 180) / Math.PI;
+    const relSpin: V3 = [t[0] - p[0], t[1] - p[1], t[2] - p[2]];
+    const rateDeg = (vnorm(relSpin) * 180) / Math.PI;
     const relVelocity: V3 = [t[3] - p[3], t[4] - p[4], t[5] - p[5]];
     const speed = vnorm(relVelocity);
     // Right on top of the pin the line to it has no direction: use the tool's axis.
@@ -276,6 +337,7 @@ export class Grapple {
       closing,
       pinVelocity: [p[3], p[4], p[5]],
       pinSpin: [p[0], p[1], p[2]],
+      relSpin,
     };
   }
 

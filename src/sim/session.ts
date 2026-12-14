@@ -1,10 +1,10 @@
 import type { MjData, MjModel, Mujoco } from './mujoco';
 import { refreshKinematics, resetToKey } from './mujoco';
 import { Servicer } from './servicer';
-import { Grapple } from './grapple';
+import { Grapple, type LatchState } from './grapple';
 import { JointScript, type Waypoint } from './jointScript';
 import { DEMOS } from './demos';
-import { Assembly, type Pose } from './assembly';
+import { Assembly, compose, invert, type Pose } from './assembly';
 import { Mission } from './mission';
 import type { AssemblyConfig } from './level';
 import { LEO_400, OrbitalCoupling, type OrbitSpec } from './orbit';
@@ -12,7 +12,8 @@ import { ArmIk } from '../control/ik';
 import { AttitudeHold } from '../control/attitude';
 import { ReactionControl } from '../control/rcs';
 import { MotionProfile, type ProfileState } from '../control/profile';
-import { mat3ToQuat, qexp, qmul, qnormalize, readV3, vadd, vnorm, vscale, vsub, type Quat, type V3 } from '../math';
+import { jogPose, MATCH, MatchRotation } from '../control/matchRotation';
+import { mat3ToQuat, readQuat, readV3, vadd, vnorm, vscale, vsub, type Quat, type V3 } from '../math';
 
 export type { Pose };
 
@@ -60,6 +61,45 @@ export const IK_EVERY = 4;
 export const REACH = 1.5;
 
 export type GrabResult = 'drawing' | 'released' | 'not-ready' | 'busy';
+/** on, off: Match Rotation switched · far: too far from the pin to start · busy: the grip is closed or closing · none: nothing to match. */
+export type MatchResult = 'on' | 'off' | 'far' | 'busy' | 'none';
+
+/**
+ * What a run is for, checked every control update after the latches: Mission 1's bays all filled,
+ * or Mission 3's satellite caught and brought to rest. Done once `complete` is true.
+ */
+export interface Objective {
+  readonly complete: boolean;
+  /** Back to the start of a run. */
+  reset(): void;
+  /** One control update of `dt` seconds. */
+  update(dt: number): void;
+}
+
+/** Mission 1's objective: every bay has its panel. */
+const bayObjective = (assembly: Assembly): Objective => ({
+  get complete() {
+    return assembly.phase === 'complete';
+  },
+  reset() {},
+  update() {},
+});
+
+export interface SessionOptions {
+  startKey?: string;
+  /** Bays to fill (Mission 1). With no `objective`, filling them all is the objective. */
+  assembly?: AssemblyConfig;
+  /** The run's objective, if it isn't filling bays (made once the session's parts exist). */
+  objective?: (session: Session) => Objective;
+  /** Match Rotation (Y): the tool target can ride along with a moving pin. */
+  matchRotation?: boolean;
+  /**
+   * Holding a target that flew free before it was caught, the arm holds it still relative to the
+   * bus, rather than at a place in space: the two become one spacecraft (Mission 3).
+   */
+  holdInBusFrame?: boolean;
+  orbit?: OrbitSpec;
+}
 
 /**
  * One run of the simulation, independent of rendering and input. Every control update (250 Hz):
@@ -67,7 +107,8 @@ export type GrabResult = 'drawing' | 'released' | 'not-ready' | 'busy';
  * enabled, and unless the thrusters have it); the mission rules are checked; the tool target moves
  * with the player's jog; a motion profile eases a reference toward the target; the IK steers the arm
  * onto the reference. The grapple and, in a level with bays to fill, the assembly take over the
- * target when they're drawing something in. Scripted arm moves bypass the IK. With the orbital terms
+ * target when they're drawing something in; Match Rotation, where a mission has it, carries the
+ * target along with a moving pin. Scripted arm moves bypass the IK. With the orbital terms
  * on, every body also feels the differential gravity and gravity-gradient torque of a 400 km orbit
  * (see orbit.ts). The app and the tests both drive it, one physics step at a time.
  */
@@ -79,6 +120,10 @@ export class Session {
   readonly rcs: ReactionControl;
   readonly assembly: Assembly | null;
   readonly mission: Mission;
+  /** What the run is for (null: nothing ends it but a failure). */
+  readonly objective: Objective | null;
+  /** Match Rotation, where the mission has it. */
+  readonly match: MatchRotation | null;
   /** Orbital mechanics: off is plain zero-g. */
   readonly orbit: OrbitalCoupling;
   /** What the arm actually tracks: the target, approached with limited speed and acceleration. */
@@ -98,12 +143,17 @@ export class Session {
   readonly startKey: string;
   private tick = 0;
   private readonly armTargets: number[];
+  private readonly holdInBusFrame: boolean;
+  /** While holding a caught free flyer (`holdInBusFrame`): the bus's pose at the last update, to carry the target with it. */
+  private busFrame: Pose | null = null;
+  /** The grip at the last update, to notice it change. */
+  private grip: LatchState = 'open';
 
   constructor(
     readonly mj: Mujoco,
     readonly model: MjModel,
     readonly data: MjData,
-    options: { startKey?: string; assembly?: AssemblyConfig; orbit?: OrbitSpec } = {},
+    options: SessionOptions = {},
   ) {
     this.startKey = options.startKey ?? 'ready';
     this.servicer = new Servicer(mj, model);
@@ -115,7 +165,10 @@ export class Session {
     this.assembly = options.assembly ? new Assembly(mj, model, this.grapple, options.assembly) : null;
     this.mission = new Mission(mj, model);
     this.orbit = new OrbitalCoupling(mj, model, options.orbit ?? LEO_400);
+    this.match = options.matchRotation ? new MatchRotation() : null;
+    this.holdInBusFrame = !!options.holdInBusFrame;
     this.armTargets = new Array(this.servicer.armActuators.length).fill(0);
+    this.objective = options.objective ? options.objective(this) : this.assembly ? bayObjective(this.assembly) : null;
     this.reset();
   }
 
@@ -142,6 +195,10 @@ export class Session {
     this.grapple.release(data);
     this.grapple.disabled.clear();
     this.assembly?.reset();
+    this.objective?.reset();
+    this.match?.reset();
+    this.busFrame = null;
+    this.grip = this.grapple.state;
     this.mission.reset();
     this.ik.sync(data);
     if (start) {
@@ -215,6 +272,27 @@ export class Session {
     return 'drawing';
   }
 
+  /**
+   * Match Rotation on or off (Y). On, it keeps the tool target where it is relative to the nearest
+   * pin, within `MATCH.range`, as the pin moves; off, the target eases to a stop. Leaves the grab to the player.
+   */
+  toggleMatch(): MatchResult {
+    const m = this.match;
+    if (!m) return 'none';
+    if (m.engaged) {
+      if (this.grapple.state === 'open') m.cancel();
+      else m.stop();
+      return 'off';
+    }
+    if (this.grapple.state !== 'open' || !this.armFree || this.script) return 'busy';
+    refreshKinematics(this.mj, this.model, this.data);
+    const a = this.grapple.approach(this.data);
+    if (!a) return 'none';
+    if (a.distance > MATCH.range) return 'far';
+    m.engage(a.target, { pos: a.pinPos, quat: a.pinQuat }, this.target, this.data.time);
+    return 'on';
+  }
+
   /** Turns the orbital terms on or off, from the next step. (The app restarts the run when it does.) */
   setOrbit(on: boolean): void {
     this.orbit.setEnabled(this.data, on);
@@ -282,7 +360,7 @@ export class Session {
         wheelFill: Math.max(...this.attitude.wheels.map((w) => w.fill)),
         rcsImpulse: this.rcs.totalImpulse,
         propellantKg: this.rcs.propellant,
-        complete: assembly?.phase === 'complete',
+        complete: this.objective?.complete ?? false,
       },
       dt,
     );
@@ -291,27 +369,90 @@ export class Session {
     refreshKinematics(mj, model, data);
     grapple.update(data);
     assembly?.update(data);
+    this.objective?.update(dt);
     this.pilot?.update();
+    this.noticeGrip();
+    // One thing steers the target at a time: the grapple drawing a pin in, the bay latch seating a
+    // panel, or the player (through Match Rotation, or carried with the bus, where those apply).
     if (grapple.state === 'drawing') {
-      // The latch is drawing a pin in: head for the seated pose.
+      // The latch is drawing a pin in: head for the seated pose, on the pin as it will be.
       this.target = grapple.drawTarget(data);
     } else if (assembly?.phase === 'seating') {
       // A panel is being drawn into its bay: steer the tool so the panel sits exactly there.
       this.target = assembly.seatTarget(data, this.servicer.toolSite);
     } else if (this.armFree) {
-      const { linear, angular } = this.jog;
-      let pos = vadd(this.target.pos, vscale(linear, dt));
-      const quat = qnormalize(qmul(this.target.quat, qexp(vscale(angular, dt))));
-      // Keep the target within reach of the shoulder.
-      const shoulder = readV3(data.xpos, 3 * this.servicer.shoulder);
-      const fromShoulder = vsub(pos, shoulder);
-      const r = vnorm(fromShoulder);
-      if (r > REACH) pos = vadd(shoulder, vscale(fromShoulder, REACH / r));
-      this.target = { pos, quat };
+      if (this.match?.active) {
+        this.target = this.match.update({
+          pin: grapple.motion(data, this.match.target),
+          jog: this.jog,
+          target: this.target,
+          tool: this.measuredTool(),
+          reference: { pos: this.profile.pos, quat: this.profile.quat },
+          clampReach: (p) => this.clampReach(p),
+          dt,
+          time: data.time,
+        });
+      } else {
+        let next = jogPose(this.target, this.jog, dt);
+        if (this.busFrame) {
+          // Holding a caught free flyer: the target moves with the bus, so the arm holds it still against the bus.
+          const bus = this.busPose();
+          next = compose(compose(bus, invert(this.busFrame)), next);
+          this.busFrame = bus;
+        }
+        this.target = { pos: this.clampReach(next.pos), quat: next.quat };
+      }
     }
     this.profile.advance(this.target, dt);
     this.ik.update(data, this.profile.pos, this.profile.quat);
     this.servicer.setArmTargets(data.ctrl, this.ik.command);
+  }
+
+  /**
+   * The grip closing or opening changes who steers. Drawing in: the grapple has the arm, and Match
+   * Rotation waits. Latched: Match Rotation is done (the target is held now, not followed); holding a
+   * caught free flyer, the reference brakes to a stop at its limits and is held there against the
+   * bus. Let go after a grab that failed: Match Rotation picks up again, if it was on.
+   */
+  private noticeGrip(): void {
+    const g = this.grapple;
+    if (g.state === this.grip) return;
+    const m = this.match;
+    if (g.state === 'drawing') m?.suspend();
+    else if (g.state === 'latched') {
+      m?.stop();
+      if (this.holdInBusFrame) {
+        this.target = this.profile.stopPose();
+        this.busFrame = this.busPose();
+      }
+    } else {
+      this.busFrame = null;
+      if (this.grip === 'drawing' && m?.suspended) {
+        const pin = g.motion(this.data, m.target);
+        m.resume({ pos: pin.pos, quat: pin.quat }, this.target, this.data.time);
+      }
+    }
+    this.grip = g.state;
+  }
+
+  /** A point brought within the arm's reach of the shoulder. Needs current positions. */
+  private clampReach(pos: V3): V3 {
+    const shoulder = readV3(this.data.xpos, 3 * this.servicer.shoulder);
+    const fromShoulder = vsub(pos, shoulder);
+    const r = vnorm(fromShoulder);
+    return r > REACH ? vadd(shoulder, vscale(fromShoulder, REACH / r)) : pos;
+  }
+
+  /** The tool's pose from the current positions (no recompute). */
+  private measuredTool(): Pose {
+    const s = this.servicer.toolSite;
+    return { pos: readV3(this.data.site_xpos, 3 * s), quat: mat3ToQuat(this.data.site_xmat, 9 * s) };
+  }
+
+  /** The bus's pose from the current positions. */
+  private busPose(): Pose {
+    const b = this.servicer.bus;
+    return { pos: readV3(this.data.xpos, 3 * b), quat: readQuat(this.data.xquat, 4 * b) };
   }
 
   /** Contacts that don't count against the player: two drifting parts bumping into each other. */

@@ -30,6 +30,7 @@ export type CueStep =
   | 'ease' // bring the held panel into its bay
   | 'latching' // inside the bay's envelope: it latches by itself
   | 'wait' // the jaws or the latch are working: hold still
+  | 'match' // Match Rotation: switch it on (or off, at a limit)
   | 'info'; // where to head next, with no one key for it
 
 export interface Cue {
@@ -164,8 +165,15 @@ export function grabCue(a: Approach, basis: SteerBasis, prev: Cue | null, env: C
 
   // Close: whichever limit is still in the way, so it's clear why Space won't work yet.
   if (a.distance <= env.distance + 0.015) {
-    if (a.rateDeg > env.rateDeg)
+    if (a.rateDeg > env.rateDeg) {
+      // The pin turning by itself (a tumbling target): turn with it. Otherwise it's the tool turning: stop.
+      const pinDeg = (vnorm(a.pinSpin) * 180) / Math.PI;
+      if (pinDeg > env.rateDeg / 2) {
+        const t = keysOf(pickTurn(basis, vscale(a.relSpin, -1), true, last), true);
+        return { step: 'limit', press: t.press, codes: t.codes, text: `${t.word} with the pin`, detail: `The pin turns ${pinDeg.toFixed(1)}°/s; the tool is ${a.rateDeg.toFixed(1)}°/s off it. A grab needs under ${env.rateDeg}°/s.`, tone: 'warn' };
+      }
       return { step: 'limit', press: '', codes: [], text: 'Reduce spin', detail: `Turning ${a.rateDeg.toFixed(1)}°/s against the pin. A grab needs under ${env.rateDeg}°/s: let go of the turn keys.`, tone: 'warn' };
+    }
     if (a.speed > env.speed)
       return { step: 'limit', press: '', codes: [], text: 'Slow down', detail: `Moving ${speedText(a.speed)} against the pin. A grab needs under ${env.speed * 100} cm/s.`, tone: 'warn' };
     if (a.angleDeg > env.angleDeg) {

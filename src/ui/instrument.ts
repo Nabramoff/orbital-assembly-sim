@@ -1,5 +1,6 @@
 import type { LimitKey, Scope } from '../sim/lineUp';
 import type { SteerFrame } from '../control/steering';
+import type { MatchState } from '../control/matchRotation';
 import { CONTACT_ALONG, cm, type Cue } from '../tutor/guidance';
 import { keyLine } from './coach';
 import type { Tone } from './panels';
@@ -60,7 +61,17 @@ export interface InstrumentView {
   depth: { along: number; zone: number; contact: number; stop: number | null };
   stop: { text: string; tone: Tone };
   next: { press: string; text: string; tone: Tone } | null;
+  /** Match Rotation's state, where the mission has it: Manual, Acquiring, Tracking, At limit. */
+  match: { text: string; tone: Tone } | null;
 }
+
+/** Match Rotation's states, as the instrument names them. Tracking is never permission to grab: only the checks are. */
+export const MATCH_NAMES: Record<MatchState, { text: string; tone: Tone }> = {
+  off: { text: 'Manual', tone: 'muted' },
+  acquiring: { text: 'Acquiring', tone: 'warn' },
+  tracking: { text: 'Tracking', tone: 'good' },
+  limit: { text: 'At limit', tone: 'alarm' },
+};
 
 const LABELS: Record<LimitKey, string> = { range: 'Range', angle: 'Angle', speed: 'Speed', spin: 'Spin' };
 
@@ -84,7 +95,7 @@ const angleText = (deg: number, limit: number) => (Math.abs(deg - limit) < 1 ? `
  * What the instrument shows for a line-up reading. `next` is the coach's next step (worked out
  * whether or not the coach card is up). Pure, so it can be tested without a page.
  */
-export function instrumentView(scope: Scope, title: string, frame: SteerFrame, next: Cue | null, short = title): InstrumentView {
+export function instrumentView(scope: Scope, title: string, frame: SteerFrame, next: Cue | null, short = title, match: MatchState | null = null): InstrumentView {
   const pin = scope.kind === 'pin';
   const rows: InstrumentRow[] = scope.checks.map((c) => {
     const value =
@@ -133,6 +144,7 @@ export function instrumentView(scope: Scope, title: string, frame: SteerFrame, n
     depth: { along: scope.along, zone: scope.limits.distance, contact: pin ? CONTACT_ALONG : 0, stop: st.available && !scope.engaged ? st.rel[2] : null },
     stop,
     next: next ? { press: next.press, text: next.text, tone: next.tone } : null,
+    match: match ? MATCH_NAMES[match] : null,
   };
 }
 
@@ -224,6 +236,7 @@ export class Instrument {
   private readonly short: HTMLElement;
   private readonly range: HTMLElement;
   private readonly frame: HTMLElement;
+  private readonly matchPill: HTMLElement;
   private readonly chevron: HTMLButtonElement;
   private readonly body: HTMLElement;
   private readonly mark: SVGPathElement;
@@ -255,6 +268,8 @@ export class Instrument {
     this.short = el('span', 'ins-title ins-short');
     this.range = el('span', 'ins-range');
     this.frame = el('span', 'coach-frame ins-frame');
+    this.matchPill = el('span', 'ins-match');
+    this.matchPill.hidden = true;
     this.chevron = el('button', 'ins-fold') as HTMLButtonElement;
     this.chevron.type = 'button';
     this.chevron.addEventListener('click', (e) => {
@@ -263,7 +278,7 @@ export class Instrument {
       this.fold.toggle();
       onToggle();
     });
-    head.append(this.title, this.short, this.range, this.frame, this.chevron);
+    head.append(this.title, this.short, this.range, this.matchPill, this.frame, this.chevron);
 
     // The scope: −1..1 each way is ±8 cm; the y axis flips, SVG's runs down.
     const scope = svg('svg', { viewBox: '-1.12 -1.12 2.24 2.24', 'aria-hidden': 'true' }, 'ins-scope');
@@ -337,6 +352,12 @@ export class Instrument {
     text(this.range, view.range);
     text(this.frame, FRAME_NAMES[view.frame]);
     attr(this.frame, 'data-frame', view.frame);
+    if (this.matchPill.hidden !== !view.match) this.matchPill.hidden = !view.match;
+    if (view.match) {
+      text(this.matchPill, view.match.text);
+      attr(this.matchPill, 'data-tone', view.match.tone);
+      attr(this.matchPill, 'title', `Match Rotation (Y): ${view.match.text.toLowerCase()}`);
+    }
     attr(this.chevron, 'aria-label', open ? 'Fold the instrument away' : 'Open the instrument');
     text(this.chevron, open ? '−' : '+');
     attr(this.chevron, 'aria-expanded', String(open));

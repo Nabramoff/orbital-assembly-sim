@@ -1,4 +1,4 @@
-/** What's on the landing page: the training, the mission you can play, and the missions still to come. */
+/** What's on the landing page: the training, the missions you can play, and the missions still to come. */
 
 export type MissionId = 'training' | 'solar' | 'debris' | 'tumbler' | 'station' | 'docking';
 
@@ -17,7 +17,7 @@ export const MISSIONS: readonly MissionSpec[] = [
   { id: 'training', tag: 'Start here', title: 'Training', file: 'level1.xml' },
   { id: 'solar', tag: 'Mission 1', title: 'Solar panel repair', file: 'level1.xml' },
   { id: 'debris', tag: 'Mission 2', title: 'Debris cleanup', summary: 'Catch loose bolts and a dead cubesat, and stow them.' },
-  { id: 'tumbler', tag: 'Mission 3', title: 'Tumbling satellite', summary: 'Match a dead satellite’s spin, grab it, and bring both to rest.' },
+  { id: 'tumbler', tag: 'Mission 3', title: 'Tumbling satellite', file: 'tumbler.xml' },
   { id: 'station', tag: 'Mission 4', title: 'Station payload', summary: 'Mount an experiment on the outside of a space station.' },
   { id: 'docking', tag: 'Mission 5', title: 'Docking', summary: 'Fly the whole servicer in on thrusters and dock.' },
 ];
@@ -34,7 +34,7 @@ export const missionById = (id: string | null): MissionSpec | null => {
 };
 
 /**
- * What the page was opened with: `?mission=training` or `solar` (`?mission=demo` and
+ * What the page was opened with: `?mission=training`, `solar` or `tumbler` (`?mission=demo` and
  * `?scene=training`, from before, open the training). Null when the URL doesn't say, which opens the
  * landing page.
  */

@@ -6,6 +6,7 @@ import { modelFiles } from './sim/models';
 import { add, measureMomentum, norm, spacecraftMomentum, sub, type Momentum, type Vec3 } from './sim/momentum';
 import { planSteps } from './sim/loop';
 import { Session } from './sim/session';
+import { Tumbler } from './sim/tumbler';
 import { CAPTURE_ENVELOPE, type Approach, type LatchState } from './sim/grapple';
 import type { AssemblyPhase, BayAlignment } from './sim/assembly';
 import { LEVEL1 } from './sim/level';
@@ -16,6 +17,7 @@ import { Autopilot, panelLegs, type Motion } from './sim/autopilot';
 import { mat3ToQuat, qrotate, readV3, vadd, vcross, vlerp, vnorm, vscale, vsub, type V3 } from './math';
 import { inBasis, jogFor, MOVE_SPEED, steerBasis, TURN_SPEED, type SteerFrame } from './control/steering';
 import { DEFAULT_ATTITUDE } from './control/attitude';
+import { MATCH } from './control/matchRotation';
 import { createView, mainCameraOnly } from './render/view';
 import { hardwareMaterials } from './render/materials';
 import { BodyMirror } from './render/bodies';
@@ -31,14 +33,15 @@ import { lastMission, missionById, missionFromUrl, missionUrl, playable, setLast
 import { KeyboardJog, keysFor } from './ui/teleop';
 import { KeycapBar, MOVE_CLUSTER, TURN_CLUSTER, type Action } from './ui/keycaps';
 import { Coach } from './ui/coach';
-import { Instrument, instrumentView, refusal } from './ui/instrument';
+import { Instrument, instrumentView, MATCH_NAMES, refusal } from './ui/instrument';
 import { Landing } from './ui/landing';
 import { EndCard, type EndCardContent } from './ui/endCard';
 import { ScreenLabels } from './ui/labels';
 import { Callout, Help, Panel, Toast, fixed, sci, type Tone } from './ui/panels';
 import { Level1Tutor, type Level1App, type QuickCaptureResult } from './tutor/level1';
+import { TumblerGuide, type TumblerApp } from './tutor/tumbler';
 
-/** What the URL asks for: `?mission=training` or `solar`. With nothing, the landing page opens over Mission 1. */
+/** What the URL asks for: `?mission=training`, `solar` or `tumbler`. With nothing, the landing page opens over Mission 1. */
 const PICKED = missionFromUrl();
 const MISSION: MissionSpec = PICKED ?? missionById('solar')!;
 /** `?debug` shows the physics timing. */
@@ -62,7 +65,8 @@ const ZERO: V3 = [0, 0, 0];
 const LANDING_SPIN = 0.3;
 
 type Section = { title: string; keys: [string, string][] };
-const HELP: Section[] = [
+/** Every control, and the mission's rules: Mission 3 adds Match Rotation (Y). */
+const helpFor = (tumbling: boolean): Section[] => [
   {
     title: 'Arm',
     keys: [
@@ -73,7 +77,8 @@ const HELP: Section[] = [
       ['U O', 'roll it'],
       ['Shift', 'hold to go slow'],
       ['F', 'steer along the tool, not by your view'],
-      ['Space', 'grab the pin; carrying a panel, let go of it'],
+      ...(tumbling ? ([['Y', 'match a turning pin’s motion, or stop']] as [string, string][]) : []),
+      ['Space', tumbling ? 'grab the pin; holding on, let go' : 'grab the pin; carrying a panel, let go of it'],
       ['Mouse', 'drag the target’s arrows and rings (T hides them)'],
     ],
   },
@@ -100,15 +105,26 @@ const HELP: Section[] = [
       ['Drag, scroll', 'orbit the camera, zoom'],
     ],
   },
-    {
-      title: 'Mission 1',
-      keys: [
-        ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s`],
-        ['Latch', `by itself, within ${LEVEL1.latch.distance * 100} cm and ${LEVEL1.latch.angleDeg}° of the bay, under ${LEVEL1.latch.speed * 100} cm/s and ${LEVEL1.latch.rateDeg}°/s`],
-        ['Fail', 'hit anything faster than 5 cm/s'],
-        ['Score', 'quicker, steadier, less energy and fuel'],
-      ] as [string, string][],
-    },
+  tumbling
+    ? {
+        title: 'Mission 3',
+        keys: [
+          ['Match', `Y, within ${MATCH.range * 100} cm of the pin: the tool moves with it. Tracking isn’t a grab`],
+          ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s against it`],
+          ['Win', 'hold on until both spacecraft turn under 0.5°/s, for 5 s'],
+          ['Fail', 'hit anything faster than 5 cm/s'],
+          ['Score', 'quicker, steadier, less energy and fuel'],
+        ] as [string, string][],
+      }
+    : {
+        title: 'Mission 1',
+        keys: [
+          ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s`],
+          ['Latch', `by itself, within ${LEVEL1.latch.distance * 100} cm and ${LEVEL1.latch.angleDeg}° of the bay, under ${LEVEL1.latch.speed * 100} cm/s and ${LEVEL1.latch.rateDeg}°/s`],
+          ['Fail', 'hit anything faster than 5 cm/s'],
+          ['Score', 'quicker, steadier, less energy and fuel'],
+        ] as [string, string][],
+      },
 ];
 
 /** Minutes and seconds, e.g. 4:07. */
@@ -178,11 +194,20 @@ async function main(): Promise<void> {
   const model = loadModel(mj, modelFiles, MISSION.file!);
   const data = new mj.MjData(model);
   const dt: number = model.opt.timestep;
-  const session = new Session(mj, model, data, { assembly: LEVEL1 });
+  // Mission 3 catches a tumbling satellite, with Match Rotation, and holds it against the bus once
+  // caught; the training and Mission 1 fill the bays.
+  const TUMBLING = MISSION.id === 'tumbler';
+  const session = new Session(
+    mj,
+    model,
+    data,
+    TUMBLING ? { objective: (s) => new Tumbler(s), matchRotation: true, holdInBusFrame: true } : { assembly: LEVEL1 },
+  );
   const { servicer, grapple, assembly, mission, rcs, attitude } = session;
-  /** What to call a grapple target: "panel 1", or "box". */
-  const targetName = (t: number) => assembly?.order.find((o) => o.target === t)?.label ?? 'box';
-  const theTarget = (t: number) => (assembly ? targetName(t) : 'the box');
+  const tumbler = session.objective instanceof Tumbler ? session.objective : null;
+  /** What to call a grapple target: "panel 1", "satellite", "box". */
+  const targetName = (t: number) => assembly?.order.find((o) => o.target === t)?.label ?? grapple.targets[t]?.name ?? 'box';
+  const theTarget = (t: number) => (assembly ? targetName(t) : `the ${targetName(t)}`);
 
   // ---- Scene
   const view = createView(document.getElementById('app')!, {
@@ -293,9 +318,22 @@ async function main(): Promise<void> {
         { key: 'score', label: 'Score' },
       ])
     : null;
+  // Mission 3: the satellite's own spin (inertial), and the servicer's, what the wheels have taken and the fuel used.
+  const satellitePanel = tumbler
+    ? new Panel(right, 'Satellite', [
+        { key: 'spin', label: 'Spin', big: true },
+        { key: 'bus', label: 'Spacecraft' },
+        { key: 'wheels', label: 'Wheels' },
+        { key: 'fuel', label: 'Fuel' },
+        { key: 'next', label: 'Next' },
+        { key: 'time', label: 'Time' },
+        { key: 'score', label: 'Score' },
+      ])
+    : null;
   const armPanel = new Panel(right, 'Arm', [
     { key: 'grapple', label: 'Grip', big: true },
     { key: 'approach', label: 'Pin' },
+    ...(tumbler ? [{ key: 'match', label: 'Match' }] : []),
   ]);
   armPanel.element.classList.add('arm-panel');
   const coach = new Coach(document.getElementById('coach')!);
@@ -315,7 +353,7 @@ async function main(): Promise<void> {
   perf.hidden = !DEBUG;
   const toast = new Toast(document.getElementById('toast')!);
   const callout = new Callout(document.getElementById('callout')!);
-  const help = new Help(document.getElementById('help')!, HELP);
+  const help = new Help(document.getElementById('help')!, helpFor(TUMBLING));
   const endCard = new EndCard(document.getElementById('endcard')!);
 
   // ---- State and switches
@@ -337,8 +375,8 @@ async function main(): Promise<void> {
   /** When a grab last came up empty (ms): the jaws snap shut on nothing, then swing open again. */
   let missAt = -Infinity;
 
-  /** Mission 1 is over (complete or failed): the arm no longer takes orders. */
-  const runOver = () => !!assembly && mission.state !== 'running';
+  /** The run is over (complete or failed): the arm no longer takes orders. */
+  const runOver = () => mission.state !== 'running';
 
   const app: Level1App = {
     session,
@@ -366,6 +404,19 @@ async function main(): Promise<void> {
     },
   };
   const tutor = assembly ? new Level1Tutor(app, coach) : null;
+  const guideApp: TumblerApp | null = tumbler
+    ? {
+        session,
+        objective: tumbler,
+        get steer() {
+          return steer;
+        },
+        steerBasis: () => currentBasis(),
+        hint: (codes) => keycaps.setHint(codes),
+        say: (text, tone, ms) => toast.say(text, tone, ms),
+      }
+    : null;
+  const guide = guideApp ? new TumblerGuide(guideApp, coach) : null;
 
   // ---- The landing page's backdrop: until the first run starts, the autopilot fits panel 1 over
   // and over (unscored) while the camera circles. No HUD and no guides, just the spacecraft.
@@ -439,6 +490,8 @@ async function main(): Promise<void> {
     missAt = -Infinity;
     callout.hide();
     tutor?.reset();
+    guide?.reset();
+    keycaps.setOn('KeyY', false);
   };
 
   const grab = () => {
@@ -521,7 +574,7 @@ async function main(): Promise<void> {
     );
   };
   const toggleMode = () => {
-    if (!assembly) return;
+    if (!session.objective) return;
     if (inTraining()) return toast.say('Training isn’t scored. For a scored run, start Mission 1 from the menu (M).', 'normal', 5000);
     mission.mode = mission.mode === 'mission' ? 'sandbox' : 'mission';
     restart();
@@ -540,9 +593,21 @@ async function main(): Promise<void> {
     keycaps.setOn('KeyP', userPaused);
   };
   const toggleTips = () => {
-    if (!tutor) return;
-    tutor.tips = !tutor.tips;
-    keycaps.setOn('KeyG', tutor.tips);
+    const guiding = tutor ?? guide;
+    if (!guiding) return;
+    guiding.tips = !guiding.tips;
+    keycaps.setOn('KeyG', guiding.tips);
+  };
+  /** Match Rotation on or off (Y, or its key on screen). */
+  const toggleMatch = () => {
+    if (!session.match || runOver() || endCard.open) return;
+    const result = session.toggleMatch();
+    if (result === 'on') toast.say('Matching: the tool moves with the pin. Line up, close in and grab as usual.', 'good', 5000);
+    else if (result === 'off') toast.say('Match off: the arm eases to a stop.');
+    else if (result === 'far') toast.say(`Get within ${MATCH.range * 100} cm of the pin first.`, 'warn');
+    else if (result === 'busy') toast.say(grapple.state === 'latched' ? 'You’re holding it: nothing to match.' : 'Still grabbing.');
+    else toast.say('Nothing to match.');
+    keycaps.setOn('KeyY', !!session.match.engaged);
   };
   const openMenu = () => {
     help.toggle(false);
@@ -554,6 +619,7 @@ async function main(): Promise<void> {
     { code: 'Space', label: 'Space', text: 'grab', title: 'Grab, or let go (Space)', onPress: grab },
     { code: 'ShiftLeft', label: 'Shift', text: 'slow', title: 'Hold Shift to go slow (tap here to lock it on)', onPress: toggleFine },
     { code: 'KeyF', label: 'F', text: 'tool steering', title: 'Steer along the tool instead of by your view (F)', onPress: toggleSteer },
+    ...(session.match ? [{ code: 'KeyY', label: 'Y', text: 'match spin', title: 'Match Rotation: the tool moves with a turning pin (Y)', onPress: toggleMatch }] : []),
     { code: 'KeyH', label: 'H', text: 'wheels', title: 'Wheel hold on or off (H)', onPress: toggleHold },
     { code: 'KeyR', label: 'R', text: 'thrusters', title: 'Thrusters on or off (R)', onPress: toggleRcs },
     { code: 'KeyC', label: 'C', text: 'cameras', title: 'Camera insets: both, tool camera only, none (C)', onPress: cycleCams },
@@ -647,8 +713,43 @@ async function main(): Promise<void> {
   /** The run on now is the training. */
   const inTraining = () => current?.id === 'training';
 
+  /** Mission 3's debrief: how gently it was caught, how hard the spacecraft was shaken, how quickly both came to rest, the fuel, and any distinctions. */
+  const showTumblerEnd = (t: Tumbler) => {
+    const st = mission.stats;
+    const ts = t.stats;
+    const complete = mission.state === 'complete';
+    const scored = mission.mode === 'mission';
+    const earned = t.distinctions();
+    const content: EndCardContent = {
+      title: complete ? 'Satellite secured' : 'Mission failed',
+      tone: complete ? 'good' : 'alarm',
+      summary: complete
+        ? session.match?.used
+          ? 'You matched its spin, caught it and brought both spacecraft to rest.'
+          : 'You matched its spin by hand, caught it and brought both spacecraft to rest.'
+        : `${capitalize(mission.failure ?? 'the run ended')}.`,
+      score: complete && scored ? mission.score().toLocaleString('en-US') : null,
+      rows: [
+        ['Time', clock(st.time)],
+        ['Capture speed', ts.captureSpeed === null ? 'no grab' : `${fixed(ts.captureSpeed * 100, 1)} cm/s and ${fixed(ts.captureSpinDeg ?? 0, 1)}°/s against the pin`],
+        ['Attitude disturbance', `${fixed(st.peakAttitudeDeg, 2)}° at most`],
+        ['Time to stabilize', ts.stabilizeTime === null ? '—' : `${fixed(ts.stabilizeTime, 1)} s after the latch`],
+        ['Fuel', st.propellant > 0.05 ? `${fixed(st.propellant, 1)} g` : 'none'],
+        ...(complete ? ([['Distinctions', earned.length ? earned.join(' · ') : 'none this time']] as [string, string][]) : []),
+        ...(session.orbit.enabled ? ([['Physics', '400 km orbit']] as [string, string][]) : []),
+      ],
+      actions: [
+        { label: 'Fly again', primary: true, onClick: () => restart() },
+        { label: 'Menu', onClick: () => openMenu() },
+      ],
+    };
+    if (complete && !scored) content.note = 'Sandbox runs aren’t scored.';
+    endCard.show(content);
+  };
+
   /** How the run went, over the scene. */
   const showEnd = () => {
+    if (tumbler) return showTumblerEnd(tumbler);
     if (!assembly) return;
     const st = mission.stats;
     const complete = mission.state === 'complete';
@@ -721,11 +822,12 @@ async function main(): Promise<void> {
     else if (event.code === 'KeyH') toggleHold();
     else if (event.code === 'KeyR') toggleRcs();
     else if (event.code === 'KeyF') toggleSteer();
+    else if (event.code === 'KeyY' && session.match) toggleMatch();
     else if (event.code === 'KeyC') cycleCams();
     else if (event.code === 'KeyX') toggleXray();
     else if (event.code === 'KeyT') toggleHandles();
     else if (event.code === 'KeyZ') toggleOrbit();
-    else if (event.code === 'KeyN' && assembly) toggleMode();
+    else if (event.code === 'KeyN' && session.objective) toggleMode();
     else if (event.code === 'KeyP') togglePause();
     else if (event.code === 'Backspace') restart();
     else if (event.code === 'KeyM') openMenu();
@@ -737,7 +839,7 @@ async function main(): Promise<void> {
   });
 
   // Debug handle for poking at the sim from the console.
-  Object.assign(window, { sim: { mj, model, data, session, view, tutor, landing, music, measure: () => measureMomentum(mj, model, data) } });
+  Object.assign(window, { sim: { mj, model, data, session, view, tutor, guide, tumbler, landing, music, measure: () => measureMomentum(mj, model, data) } });
 
   // ---- Loop
   const focus = new THREE.Vector3();
@@ -778,13 +880,23 @@ async function main(): Promise<void> {
     return codes;
   };
 
-  /** Mission 1: toasts as panels are caught and go in, and the end card when the run is over. */
+  /** Toasts as things are caught (and, in Mission 1, go in), and the end card when the run is over. */
   const noticeEvents = () => {
-    if (!assembly) return;
     if (grapple.state !== lastGrip) {
-      if (grapple.state === 'latched' && lastGrip === 'drawing' && !tutor?.quick && tutor?.stage !== 'watch') toast.say(`Got ${theTarget(grapple.active)}.`, 'good');
+      if (grapple.state === 'latched' && lastGrip === 'drawing') {
+        if (tumbler) toast.say('Got it! Now bring both spacecraft to rest.', 'good', 5000);
+        else if (assembly && !tutor?.quick && tutor?.stage !== 'watch') toast.say(`Got ${theTarget(grapple.active)}.`, 'good');
+      } else if (tumbler && grapple.state === 'open' && lastGrip === 'latched') toast.say('Let go of the satellite.', 'warn');
       lastGrip = grapple.state;
     }
+    if (tumbler) {
+      if (mission.state !== lastState) {
+        lastState = mission.state;
+        if (mission.state !== 'running') showEnd();
+      }
+      return;
+    }
+    if (!assembly) return;
     if (assembly.next > lastNext) {
       const done = assembly.order[assembly.next - 1].label;
       toast.say(assembly.next < assembly.count ? `${capitalize(done)} latched: ${assembly.next} of ${assembly.count}.` : 'Both panels are in!', 'good', 6000);
@@ -802,8 +914,20 @@ async function main(): Promise<void> {
 
   /** The mission panel's "next" line: what the player should be doing now. */
   const nextStep = (): [string, Tone] => {
-    if (!assembly) return ['', 'normal'];
     if (mission.state === 'failed') return ['—', 'muted'];
+    if (tumbler) {
+      switch (tumbler.phase) {
+        case 'secured':
+          return ['Done', 'good'];
+        case 'attached':
+          return tumbler.steady > 0 ? [`Steady ${fixed(tumbler.steady, 1)} s`, 'good'] : ['Bring to rest', 'warn'];
+        case 'grabbing':
+          return ['Grabbing', 'good'];
+        default:
+          return [session.match?.engaged ? 'Grab the pin' : 'Match and grab', 'normal'];
+      }
+    }
+    if (!assembly) return ['', 'normal'];
     if (assembly.phase === 'complete') return ['Done', 'good'];
     const slot = assembly.order[assembly.next];
     if (assembly.phase === 'seating') return ['Latching', 'good'];
@@ -849,7 +973,7 @@ async function main(): Promise<void> {
     const list: [string, Tone][] = [];
     if (userPaused) list.push(['Paused', 'warn']);
     if (session.orbit.enabled) list.push(['In orbit', 'normal']);
-    if (assembly && mission.mode === 'sandbox' && !inTraining()) list.push(['Sandbox', 'muted']);
+    if (session.objective && mission.mode === 'sandbox' && !inTraining() && !attract) list.push(['Sandbox', 'muted']);
     if (warp > 1) list.push([`${warp}× speed`, 'warn']);
     const key = list.map(([text]) => text).join('|');
     if (modes.dataset.key === key) return;
@@ -904,26 +1028,42 @@ async function main(): Promise<void> {
       momentumPanel.setBadge(pushed ? 'Balanced' : 'Conserved', drift < 1e-5 ? 'muted' : 'warn');
     }
 
+    const st = mission.stats;
+    const [badge, badgeTone]: [string, Tone] =
+      mission.state === 'complete'
+        ? ['Complete', 'good']
+        : mission.state === 'failed'
+          ? ['Failed', 'alarm']
+          : mission.tumbling
+            ? ['Tumbling', 'alarm']
+            : inTraining()
+              ? ['Training', 'warn']
+              : mission.mode === 'sandbox'
+                ? ['Sandbox', 'muted']
+                : ['', 'normal'];
+    const scored = mission.mode === 'mission' && mission.state !== 'failed';
+    const score: [string, Tone] = [scored ? mission.score().toLocaleString('en-US') : mission.mode === 'mission' ? '—' : 'unscored', scored ? 'normal' : 'muted'];
     if (missionPanel && assembly) {
-      const st = mission.stats;
-      const [badge, badgeTone]: [string, Tone] =
-        mission.state === 'complete'
-          ? ['Complete', 'good']
-          : mission.state === 'failed'
-            ? ['Failed', 'alarm']
-            : mission.tumbling
-              ? ['Tumbling', 'alarm']
-              : inTraining()
-                ? ['Training', 'warn']
-                : mission.mode === 'sandbox'
-                  ? ['Sandbox', 'muted']
-                  : ['', 'normal'];
       missionPanel.setBadge(badge, badgeTone);
       missionPanel.set('panels', `${assembly.next} of ${assembly.count}`, assembly.next === assembly.count ? 'good' : 'normal');
       missionPanel.set('next', ...nextStep());
       missionPanel.set('time', clock(st.time));
-      const scored = mission.mode === 'mission' && mission.state !== 'failed';
-      missionPanel.set('score', scored ? mission.score().toLocaleString('en-US') : mission.mode === 'mission' ? '—' : 'unscored', scored ? 'normal' : 'muted');
+      missionPanel.set('score', ...score);
+    }
+    if (satellitePanel && tumbler) {
+      // Spin measured in the inertial frame, against the 0.5°/s the mission ends under.
+      const rest = tumbler.rules.restRateDeg;
+      const sat = tumbler.satelliteRate() * DEG;
+      const bus = tumbler.servicerRate() * DEG;
+      const fill = Math.max(...wheels.map((w) => w.fill));
+      satellitePanel.setBadge(badge, badgeTone);
+      satellitePanel.set('spin', `${fixed(sat, 2)}°/s`, sat < rest ? 'good' : 'normal');
+      satellitePanel.set('bus', `${fixed(bus, 2)}°/s`, bus < rest ? 'normal' : 'warn');
+      satellitePanel.set('wheels', `${Math.round(fill * 100)}% used`, fill > 0.9 ? 'alarm' : fill > 0.7 ? 'warn' : 'normal');
+      satellitePanel.set('fuel', st.propellant > 0.05 ? `${fixed(st.propellant, 1)} g` : 'none', st.propellant > 0.05 ? 'normal' : 'muted');
+      satellitePanel.set('next', ...nextStep());
+      satellitePanel.set('time', clock(st.time));
+      satellitePanel.set('score', ...score);
     }
 
     armPanel.setBadge(session.script ? `${Math.round(session.script.run.progress(data.time) * 100)}%` : session.pilot ? 'Autopilot' : '', session.pilot ? 'warn' : 'muted');
@@ -934,6 +1074,12 @@ async function main(): Promise<void> {
     armPanel.setLabel('approach', held ? 'Holding' : 'Pin');
     const near = approach ? `${capitalize(targetName(approach.target))} · ${fixed(approach.distance * 100, approach.distance < 0.1 ? 1 : 0)} cm · ${fixed(approach.angleDeg, 0)}°` : '—';
     armPanel.set('approach', held ? capitalize(held) : near, approach?.ready ? 'good' : 'normal');
+    if (session.match) {
+      const m = session.match;
+      const shown = grapple.state === 'open' ? MATCH_NAMES[m.state] : { text: '—', tone: 'muted' as Tone };
+      armPanel.set('match', shown.text, shown.tone);
+      keycaps.setOn('KeyY', m.engaged);
+    }
 
     if (DEBUG) perf.textContent = `${Math.round(1 / dt)} Hz · ${fixed(paused() ? 0 : realtime, 2)}× real time · ${fixed(physicsMs, 1)} ms/frame`;
     keycaps.setText('Space', grapple.state === 'latched' ? 'let go' : 'grab');
@@ -961,6 +1107,8 @@ async function main(): Promise<void> {
         labels.show(o.label, capitalize(o.label), pin, k === assembly.next ? 'warn' : 'normal');
       });
       if (points && assembly.phase === 'assembling') labels.show('bay', capitalize(assembly.order[assembly.next].bay), points.bay, 'warn');
+    } else if (tumbler && grapple.state === 'open' && !runOver()) {
+      labels.show('satellite', 'Satellite', readV3(data.site_xpos, 3 * grapple.targets[tumbler.target].fixture), 'warn');
     }
     labels.end();
   };
@@ -968,6 +1116,7 @@ async function main(): Promise<void> {
   /** The tutorial is taking the player to a pin: the target flashes, to show where the pin goes. */
   const guidingToPin = () => {
     if (attract || landing.open || runOver() || grapple.state !== 'open') return false;
+    if (guide) return guide.tips;
     return !!tutor && (tutor.stage !== 'play' || tutor.tips);
   };
 
@@ -1029,10 +1178,12 @@ async function main(): Promise<void> {
   const updateInstrument = (look: LineUp) => {
     const sc = look.scope;
     const show = !!sc && !attract && !landing.open && !runOver();
-    const title = !sc ? '' : sc.kind === 'pin' ? `${capitalize(targetName(sc.index))} pin` : capitalize(assembly?.order[sc.index]?.bay ?? 'bay');
+    // Mission 3's header also carries Match Rotation's state, so its title is just "Pin".
+    const title = !sc ? '' : sc.kind === 'pin' ? (tumbler ? 'Pin' : `${capitalize(targetName(sc.index))} pin`) : capitalize(assembly?.order[sc.index]?.bay ?? 'bay');
     // On a phone's small inset: "Pin 1" for panel 1's pin.
     const short = sc?.kind === 'pin' ? `Pin ${targetName(sc.index).match(/\d+/)?.[0] ?? ''}`.trim() : title;
-    instrument.update(sc && show ? instrumentView(sc, title, steer, tutor?.next ?? null, short) : null, sc?.distance ?? null);
+    const match = session.match && grapple.state === 'open' ? session.match.state : null;
+    instrument.update(sc && show ? instrumentView(sc, title, steer, tutor?.next ?? guide?.next ?? null, short, match) : null, sc?.distance ?? null);
     insets.views.classList.toggle('scope-open', show && instrument.fold.open);
   };
 
@@ -1098,6 +1249,7 @@ async function main(): Promise<void> {
     const { approach, alignment } = look;
     if (!landing.open) {
       tutor?.update(look);
+      guide?.update(look);
       noticeEvents();
     }
     updateInstrument(look);

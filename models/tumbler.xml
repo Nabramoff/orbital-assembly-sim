@@ -1,0 +1,44 @@
+<!--
+  Mission 3: a tumbling satellite. A dead satellite (satellite.xml) turns slowly in front of the
+  servicer (servicer.xml). Match its spin with the arm, grab its pin, and bring both to rest.
+
+  Files: tumbler.xml (this) · satellite.xml · plus the servicer's servicer.xml, arm.xml,
+  actuators.xml, defaults.xml and materials.xml.
+-->
+<mujoco model="tumbler">
+  <compiler angle="radian" autolimits="true"/>
+
+  <!-- Same integrator and solver settings as scene.xml (they keep momentum conserved). -->
+  <option timestep="0.001" integrator="RK4" gravity="0 0 0" tolerance="1e-12">
+    <flag energy="enable"/>
+  </option>
+
+  <include file="materials.xml"/>
+  <include file="defaults.xml"/>
+
+  <worldbody>
+    <include file="servicer.xml"/>
+    <include file="satellite.xml"/>
+  </worldbody>
+
+  <include file="actuators.xml"/>
+
+  <equality>
+    <!-- The end effector's grip on the satellite: closed by the grapple at the pose it's actually in. -->
+    <weld name="grasp_satellite" body1="link7" body2="satellite" active="false" solref="0.005 1"/>
+  </equality>
+
+  <keyframe>
+    <!--
+      qpos: bus (7), wheels (3), arm j1..j7, then the satellite's free joint (x y z, qw qx qy qz).
+      qvel: bus (6), wheels (3), arm (7), then the satellite's drift (world, m/s) and spin (its own
+      frame, rad/s): 4°/s about its vertical axis, anticlockwise seen from above. (The mission sets
+      the spin for each run; this is the default.)
+      ctrl: arm servo targets j1..j7, wheel torques.
+    -->
+    <key name="ready"
+         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   1.05 0 -0.15 1 0 0 0"
+         qvel="0 0 0 0 0 0   0 0 0   0 0 0 0 0 0 0   0 0 0 0 0 0.0698132"
+         ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0"/>
+  </keyframe>
+</mujoco>

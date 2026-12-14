@@ -74,6 +74,17 @@ export class MotionProfile {
     return vnorm(this.spin);
   }
 
+  /**
+   * Where the reference would come to rest braking at its limits from now, without turning back: a
+   * target there brings it to a stop as smoothly as it can.
+   */
+  stopPose(): { pos: V3; quat: Quat } {
+    const L = this.limits;
+    const brake = vscale(this.velocity, this.speed / (2 * L.accel));
+    const turn = vscale(this.spin, this.turnRate / (2 * L.turnAccel));
+    return { pos: vadd(this.pos, brake), quat: qnormalize(qmul(qexp(turn), this.quat)) };
+  }
+
   /** A copy to run ahead on its own, to see where this one is headed; this one doesn't change. */
   clone(): MotionProfile {
     const copy = new MotionProfile(this.limits);
