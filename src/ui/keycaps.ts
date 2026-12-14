@@ -42,6 +42,7 @@ export class KeycapBar {
   private readonly titles = new Map<string, HTMLElement>();
   private readonly flashes = new Map<string, number>();
   private pressed = new Set<string>();
+  private hinted = new Set<string>();
 
   constructor(
     root: HTMLElement,
@@ -153,6 +154,15 @@ export class KeycapBar {
   setTitle(cluster: string, text: string): void {
     const node = this.titles.get(cluster);
     if (node && node.textContent !== text) node.textContent = text;
+  }
+
+  /** Marks the caps the coach says to press next (and unmarks the rest). */
+  setHint(codes: readonly string[]): void {
+    const next = new Set(codes);
+    if (next.size === this.hinted.size && [...next].every((c) => this.hinted.has(c))) return;
+    for (const code of this.hinted) if (!next.has(code)) this.caps.get(code)?.forEach((n) => n.classList.remove('hint'));
+    for (const code of next) if (!this.hinted.has(code)) this.caps.get(code)?.forEach((n) => n.classList.add('hint'));
+    this.hinted = next;
   }
 
   /** Greys a cap out (say, grab while there's nothing to grab). */

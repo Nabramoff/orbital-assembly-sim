@@ -16,10 +16,31 @@ export interface CaptureEnvelope {
 
 export const CAPTURE_ENVELOPE: CaptureEnvelope = { distance: 0.04, angleDeg: 12, speed: 0.03, rateDeg: 3 };
 
+/**
+ * How the tool lines up with a pin, measured: the envelope's four numbers (`speed` is the full
+ * relative speed, whichever way), whether they're all inside it, and the geometry behind them. The
+ * coach, the readouts and the message for a grab that can't happen all read this one snapshot.
+ */
 export interface Approach extends CaptureEnvelope {
   ready: boolean;
   /** Which grapple target this is (index into `Grapple.targets`). */
   target: number;
+  /** The tool point and the pin's ball, and their frames (world). The tool's z is its axis; the pin's z points out along it. */
+  toolPos: V3;
+  toolQuat: Quat;
+  pinPos: V3;
+  pinQuat: Quat;
+  /** Tool point to pin (m, world frame). */
+  offset: V3;
+  /** How far the pin is ahead of the tool point, along the tool's axis (m); negative once it's behind. */
+  along: number;
+  /** Where the pin sits off the line of the tool's axis (m, world frame, square to the axis), and how far. A tool lined up parallel can still miss by this much. */
+  lateral: V3;
+  lateralMiss: number;
+  /** The tool's velocity relative to the pin's (m/s, world): vTool − vPin. */
+  relVelocity: V3;
+  /** How fast the gap is closing (m/s): the relative velocity along the line to the pin, positive when closing. A fast pass sideways barely counts here, though it does in `speed`. */
+  closing: number;
 }
 
 /** open: free · drawing: the arm is drawing a pin into the seat · latched: welded. */
@@ -210,21 +231,52 @@ export class Grapple {
     const fixture = this.targets[index].fixture;
     const tool = this.sitePose(data, this.tool);
     const pin = this.sitePose(data, fixture);
-    const distance = vnorm(vsub(pin.pos, tool.pos));
-    const facing = -vdot(qrotate(tool.quat, [0, 0, 1]), qrotate(pin.quat, [0, 0, 1]));
+    const offset = vsub(pin.pos, tool.pos);
+    const distance = vnorm(offset);
+    const axis = qrotate(tool.quat, [0, 0, 1]);
+    const facing = -vdot(axis, qrotate(pin.quat, [0, 0, 1]));
     const angleDeg = (Math.acos(Math.min(1, Math.max(-1, facing))) * 180) / Math.PI;
+    const along = vdot(offset, axis);
+    const lateral = vsub(offset, vscale(axis, along));
 
+    // Velocities of the two points (angular, then linear; world frame).
     const site = this.mj.mjtObj.mjOBJ_SITE.value;
     this.mj.mj_objectVelocity(this.model, data, site, this.tool, this.vel, 0);
     const t = Array.from(this.vel.GetView() as Float64Array);
     this.mj.mj_objectVelocity(this.model, data, site, fixture, this.vel, 0);
     const p = Array.from(this.vel.GetView() as Float64Array);
     const rateDeg = (vnorm([p[0] - t[0], p[1] - t[1], p[2] - t[2]]) * 180) / Math.PI;
-    const speed = vnorm([p[3] - t[3], p[4] - t[4], p[5] - t[5]]);
+    const relVelocity: V3 = [t[3] - p[3], t[4] - p[4], t[5] - p[5]];
+    const speed = vnorm(relVelocity);
+    // Right on top of the pin the line to it has no direction: use the tool's axis.
+    const toward = distance > 1e-4 ? vscale(offset, 1 / distance) : axis;
+    const closing = vdot(relVelocity, toward);
 
     const e = this.envelope;
     const ready = distance <= e.distance && angleDeg <= e.angleDeg && speed <= e.speed && rateDeg <= e.rateDeg;
-    return { distance, angleDeg, speed, rateDeg, ready, target: index };
+    return {
+      distance,
+      angleDeg,
+      speed,
+      rateDeg,
+      ready,
+      target: index,
+      toolPos: tool.pos,
+      toolQuat: tool.quat,
+      pinPos: pin.pos,
+      pinQuat: pin.quat,
+      offset,
+      along,
+      lateral,
+      lateralMiss: vnorm(lateral),
+      relVelocity,
+      closing,
+    };
+  }
+
+  /** The capture envelope this grapple checks against. */
+  get limits(): CaptureEnvelope {
+    return this.envelope;
   }
 
   dispose(): void {

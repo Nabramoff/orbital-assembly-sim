@@ -6,14 +6,14 @@ import { modelFiles } from './sim/models';
 import { add, measureMomentum, norm, spacecraftMomentum, sub, type Momentum, type Vec3 } from './sim/momentum';
 import { planSteps } from './sim/loop';
 import { Session } from './sim/session';
-import { CAPTURE_ENVELOPE, type Approach } from './sim/grapple';
+import { CAPTURE_ENVELOPE, type Approach, type LatchState } from './sim/grapple';
 import type { AssemblyPhase, BayAlignment } from './sim/assembly';
 import { LEVEL1 } from './sim/level';
 import { LEO_400 } from './sim/orbit';
 import type { MissionState } from './sim/mission';
 import { Autopilot, panelLegs, type Motion } from './sim/autopilot';
-import { mat3ToQuat, qrotate, readV3, vadd, vcross, vdot, vlerp, vnorm, vscale, vsub, type V3 } from './math';
-import { DEFAULT_PROFILE } from './control/profile';
+import { mat3ToQuat, qrotate, readV3, vadd, vcross, vlerp, vnorm, vscale, vsub, type V3 } from './math';
+import { inBasis, jogFor, MOVE_SPEED, steerBasis, TURN_SPEED, type SteerFrame } from './control/steering';
 import { DEFAULT_ATTITUDE } from './control/attitude';
 import { createView, mainCameraOnly } from './render/view';
 import { hardwareMaterials } from './render/materials';
@@ -34,7 +34,7 @@ import { Landing } from './ui/landing';
 import { EndCard, type EndCardContent } from './ui/endCard';
 import { ScreenLabels } from './ui/labels';
 import { Callout, Help, Panel, Toast, fixed, sci, type Tone } from './ui/panels';
-import { Level1Tutor, type Level1App } from './tutor/level1';
+import { Level1Tutor, type Level1App, type QuickCaptureResult } from './tutor/level1';
 
 /** What the URL asks for: `?mission=training` or `solar`. With nothing, the landing page opens over Mission 1. */
 const PICKED = missionFromUrl();
@@ -54,9 +54,6 @@ const SCENE = {
 
 /** At 1 kHz this is 50 ms of simulated time per frame; below ~20 fps the sim runs in slow motion. */
 const MAX_STEPS_PER_FRAME = 50;
-/** Jog speeds: normal and with Shift held (the motion profile caps the arm at the same speed). */
-const MOVE_SPEED = { normal: DEFAULT_PROFILE.speed, fine: DEFAULT_PROFILE.speed / 4 }; // m/s
-const TURN_SPEED = { normal: (20 * Math.PI) / 180, fine: (5 * Math.PI) / 180 }; // rad/s
 const DEG = 180 / Math.PI;
 const ZERO: V3 = [0, 0, 0];
 /** How fast the camera circles the spacecraft behind the landing page (OrbitControls units: 2 is a turn in 30 s). */
@@ -74,7 +71,7 @@ const HELP: Section[] = [
       ['U O', 'roll it'],
       ['Shift', 'hold to go slow'],
       ['F', 'steer along the tool, not by your view'],
-      ['Space', 'grab, or let go'],
+      ['Space', 'grab the pin; carrying a panel, let go of it'],
       ['Mouse', 'drag the target’s arrows and rings (T hides them)'],
     ],
   },
@@ -104,8 +101,8 @@ const HELP: Section[] = [
     {
       title: 'Mission 1',
       keys: [
-        ['Grab', `within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s`],
-        ['Latch', `within ${LEVEL1.latch.distance * 100} cm and ${LEVEL1.latch.angleDeg}° of the bay, under ${LEVEL1.latch.speed * 100} cm/s`],
+        ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s`],
+        ['Latch', `by itself, within ${LEVEL1.latch.distance * 100} cm and ${LEVEL1.latch.angleDeg}° of the bay, under ${LEVEL1.latch.speed * 100} cm/s and ${LEVEL1.latch.rateDeg}°/s`],
         ['Fail', 'hit anything faster than 5 cm/s'],
         ['Score', 'quicker, steadier, less energy and fuel'],
       ] as [string, string][],
@@ -228,6 +225,11 @@ async function main(): Promise<void> {
     boresight: document.getElementById('boresight')!,
     side: document.getElementById('sidecam')!,
   };
+  // The pin, marked on the tool camera: a diamond to bring onto the crosshair.
+  const pinMark = document.createElement('i');
+  pinMark.className = 'pin-mark';
+  pinMark.hidden = true;
+  insets.boresight.append(pinMark);
   const approachLine = new ApproachLine();
   view.scene.add(approachLine.line);
   mainCameraOnly(approachLine.line);
@@ -308,15 +310,15 @@ async function main(): Promise<void> {
   let reference: Momentum = measureMomentum(mj, model, data);
   let userPaused = false;
   let xray = false;
-  let fineLock = false;
   /** The player wants the drag handles (T); they're hidden anyway while the autopilot flies. */
   let handlesWanted = true;
-  let steer: 'view' | 'tool' = 'view';
+  let steer: SteerFrame = 'view';
   let cams: 'both' | 'boresight' | 'off' = window.matchMedia('(max-width: 720px)').matches ? 'boresight' : 'both';
   let warp = 1;
   let lastNext = 0;
   let lastPhase: AssemblyPhase = 'assembling';
   let lastState: MissionState = 'running';
+  let lastGrip: LatchState = 'open';
   /** When a grab last came up empty (ms): the jaws snap shut on nothing, then swing open again. */
   let missAt = -Infinity;
 
@@ -325,7 +327,18 @@ async function main(): Promise<void> {
 
   const app: Level1App = {
     session,
+    get steer() {
+      return steer;
+    },
+    steerBasis: () => currentBasis(),
     setFrame: (frame) => setSteer(frame),
+    hint: (codes) => keycaps.setHint(codes),
+    quickCaptureDone: (result) => showQuickEnd(result),
+    get endCardOpen() {
+      return endCard.open;
+    },
+    watchDemo: () => watchDemo(),
+    retryCapture: () => retryCapture(),
     setHold: (on) => setHold(on),
     setRcs: (on) => setRcs(on),
     flash: (code) => keycaps.flash(code, 900),
@@ -390,12 +403,15 @@ async function main(): Promise<void> {
     else view.camera.setViewOffset(w, h, 0, 0.21 * h, w, h);
   };
 
-  /** Physics runs unless the player paused it, or the menu is open over a run. */
-  const paused = () => userPaused || (landing.open && !attract);
+  /**
+   * Physics runs unless the player paused it, or the menu or the help is open over a run. (Closing
+   * the help leaves the player's own pause as it was.)
+   */
+  const paused = () => userPaused || (landing.open && !attract) || help.open;
 
   /** Back to the start: the sim, the readouts, and the guide. */
   const restart = () => {
-    session.reset();
+    session.reset(tutor?.startState());
     reference = measureMomentum(mj, model, data);
     const b = servicer.bus;
     busGhost.position.set(...readV3(data.xpos, 3 * b));
@@ -404,6 +420,7 @@ async function main(): Promise<void> {
     lastNext = 0;
     lastPhase = 'assembling';
     lastState = 'running';
+    lastGrip = grapple.state;
     missAt = -Infinity;
     callout.hide();
     tutor?.reset();
@@ -420,12 +437,13 @@ async function main(): Promise<void> {
   };
 
   const grab = () => {
-    if (runOver()) return;
+    if (runOver() || endCard.open) return;
     tutor?.takeOver();
     const result = session.grab();
     if (result === 'drawing') {
       callout.hide();
-      toast.say(`Got ${theTarget(grapple.active)}.`, 'good');
+      // The coach card says so, when it's up; the toast is for when it isn't.
+      if (!coach.visible) toast.say('Grabbing…', 'good', 2500);
     } else if (result === 'released') toast.say('Released.');
     else if (result === 'busy') toast.say(assembly?.phase === 'seating' ? 'The bay latch has it.' : 'Still drawing in.');
     else {
@@ -454,7 +472,7 @@ async function main(): Promise<void> {
     setRcs(!rcs.enabled);
     toast.say(rcs.enabled ? 'Thrusters on: they fire only when the wheels can’t cope. Fuel costs score.' : 'Thrusters off.', rcs.enabled ? 'good' : 'normal', 5000);
   };
-  const setSteer = (frame: 'view' | 'tool') => {
+  const setSteer = (frame: SteerFrame) => {
     steer = frame;
     keycaps.setOn('KeyF', frame === 'tool');
   };
@@ -470,9 +488,8 @@ async function main(): Promise<void> {
   };
   const cycleCams = () => setCams(cams === 'both' ? 'boresight' : cams === 'boresight' ? 'off' : 'both');
   const toggleFine = () => {
-    fineLock = !fineLock;
-    keys.press('ShiftLeft', fineLock);
-    keycaps.setOn('ShiftLeft', fineLock);
+    keys.fineLock = !keys.fineLock;
+    keycaps.setOn('ShiftLeft', keys.fineLock);
   };
   const toggleXray = () => {
     xray = !xray;
@@ -560,12 +577,66 @@ async function main(): Promise<void> {
     setLastMission(m.id);
     landing.hide();
     leaveAttract();
-    mission.mode = m.id === 'training' ? 'sandbox' : 'mission';
-    if (tutor) tutor.mode = m.id === 'training' ? 'training' : 'solo';
-    // Every start is the same, wheel hold on and thrusters off, whatever the last run left (the training ends with them on).
+    const training = m.id === 'training';
+    mission.mode = training ? 'sandbox' : 'mission';
+    // The training starts with the Quick Capture; the mission is the player's from the start.
+    if (tutor) tutor.mode = training ? 'quick' : 'solo';
+    // Every start is the same, wheel hold on and thrusters off, whatever the last run left (the demo ends with them on).
     setHold(true);
     setRcs(false);
+    setSteer(training ? 'tool' : 'view');
+    // The Quick Capture is flown on the tool camera.
+    if (training && cams === 'off') setCams('boresight');
     restart();
+  };
+  /** The training's full demonstration, from the beginning: the autopilot flies, captioned. */
+  const watchDemo = () => {
+    if (!tutor) return;
+    tutor.mode = 'demo';
+    mission.mode = 'sandbox';
+    setHold(true);
+    setRcs(false);
+    setSteer('view');
+    restart();
+  };
+  /** Back to the Quick Capture's starting moment: no lecture, straight to flying. */
+  const retryCapture = () => {
+    if (!tutor) return;
+    tutor.mode = 'quick';
+    mission.mode = 'sandbox';
+    setHold(true);
+    setRcs(false);
+    if (cams === 'off') setCams('boresight');
+    restart();
+  };
+  /** The Quick Capture is done: how it went, and on to the repair (unscored, from here), again, or the demo. */
+  const showQuickEnd = (r: QuickCaptureResult) => {
+    endCard.show({
+      title: 'Captured!',
+      tone: 'good',
+      summary: 'You caught panel 1 by its pin and lifted it clear.',
+      score: null,
+      note: 'Practice isn’t scored.',
+      noteTone: 'muted',
+      rows: [
+        ['Time to capture', `${fixed(r.captureTime, 1)} s`],
+        ['Grab speed', `${fixed(r.grabSpeed * 100, 1)} cm/s, under ${CAPTURE_ENVELOPE.speed * 100} allowed`],
+        ['Spacecraft tipped', `${fixed(r.liftPeakDeg, 2)}° as you lifted`],
+        ['Wheels', `${Math.round(r.liftPeakWheel * 100)}% of their top speed`],
+      ],
+      actions: [
+        {
+          label: 'Continue to repair',
+          primary: true,
+          onClick: () => {
+            endCard.hide();
+            tutor?.continueRepair();
+          },
+        },
+        { label: 'Retry capture', onClick: () => retryCapture() },
+        { label: 'Watch full demo', onClick: () => watchDemo() },
+      ],
+    });
   };
   /** The run on now is the training. */
   const inTraining = () => current?.id === 'training';
@@ -603,7 +674,7 @@ async function main(): Promise<void> {
         training && complete
           ? [
               { label: 'Start Mission 1', primary: true, onClick: () => startLevel?.(missionById('solar')!) },
-              { label: 'Train again', onClick: () => restart() },
+              { label: 'Train again', onClick: () => retryCapture() },
               { label: 'Menu', onClick: () => openMenu() },
             ]
           : [
@@ -628,9 +699,16 @@ async function main(): Promise<void> {
       if (landing.key(event)) event.preventDefault();
       return;
     }
+    if (help.open) {
+      // The sim is paused under the help: nothing flies until it closes.
+      if (event.key === '?' || event.key === 'Escape') help.toggle(false);
+      else if (event.code === 'KeyM') openMenu();
+      else return;
+      event.preventDefault();
+      return;
+    }
     let handled = true;
     if (event.key === '?') help.toggle();
-    else if (event.key === 'Escape' && help.open) help.toggle(false);
     else if (event.key === 'Escape' && endCard.open) endCard.hide();
     else if (event.code === 'Space') grab();
     else if (event.code === 'KeyG') toggleTips();
@@ -664,48 +742,29 @@ async function main(): Promise<void> {
   let realtime = 1;
   let lastHud = 0;
 
-  /** The axes the move keys steer along: right, up, forward (world frame). */
-  const steerAxes = (): [V3, V3, V3] => {
-    if (steer === 'tool') {
-      // As the tool camera sees it: right is the tool's y, up its x, forward its z.
-      const q = session.target.quat;
-      return [qrotate(q, [0, 1, 0]), qrotate(q, [1, 0, 0]), qrotate(q, [0, 0, 1])];
-    }
-    // By the view, kept level: W and S along the ground track of where the camera looks, A and D
-    // square to it, Q and E straight down and up, however steeply the camera looks down.
-    const e = basis.extractRotation(view.camera.matrixWorld).elements; // columns: right, up, back
-    let forward: V3 = [-e[8], -e[9], 0];
-    if (vnorm(forward) < 0.2) forward = [e[4], e[5], 0]; // looking straight down: the top of the screen is forward
-    forward = vscale(forward, 1 / vnorm(forward));
-    return [vcross(forward, [0, 0, 1]), [0, 0, 1], forward];
-  };
+  /**
+   * The axes the move keys steer along now (world frame), from the tool target and the main camera.
+   * The keys and the coach both read this, so what the coach says to press is what the keys do.
+   */
+  const currentBasis = () => steerBasis(steer, session.target.quat, basis.extractRotation(view.camera.matrixWorld).elements);
 
-  /** Turns held keys into a jog, unless something else is flying the arm or the menu is up. */
+  /** Turns held keys into a jog, unless something else is flying the arm, or the menu or the help is up. */
   const updateJog = () => {
-    if (!landing.open && tutor && tutor.stage !== 'play' && (keys.active || target.dragged)) tutor.takeOver();
-    if (landing.open || runOver() || session.pilot) {
+    const blocked = landing.open || help.open || endCard.open;
+    if (!blocked && tutor && tutor.stage !== 'play' && (keys.active || target.dragged)) tutor.takeOver();
+    if (blocked || runOver() || session.pilot) {
       session.jog = { linear: ZERO, angular: ZERO };
       return;
     }
-    const fine = keys.fine;
-    const [right, up, forward] = keys.move;
-    const axes = steerAxes();
-    let linear: V3 = vadd(vadd(vscale(axes[0], right), vscale(axes[1], up)), vscale(axes[2], forward));
-    const n = vnorm(linear);
-    if (n > 1) linear = vscale(linear, 1 / n);
-    session.jog = {
-      linear: vscale(linear, fine ? MOVE_SPEED.fine : MOVE_SPEED.normal),
-      angular: vscale(keys.turn, fine ? TURN_SPEED.fine : TURN_SPEED.normal),
-    };
+    session.jog = jogFor(currentBasis(), keys.move, keys.turn, keys.fine);
     if ((keys.active || target.dragged) && session.script) session.cancelScript();
     if (target.dragged && session.armFree) session.target = target.dragged;
   };
 
   /** The keys a player would be holding to make the autopilot's motion. */
   const demoKeys = (motion: Motion): string[] => {
-    const axes = steerAxes();
     const v = motion.linear;
-    const move: V3 = [vdot(v, axes[0]), vdot(v, axes[1]), vdot(v, axes[2])];
+    const move = inBasis(currentBasis(), v);
     const speed = vnorm(v);
     const fine = speed > 0.004 && speed < MOVE_SPEED.fine * 1.3;
     const codes = keysFor(vscale(move, 1 / (fine ? MOVE_SPEED.fine : MOVE_SPEED.normal)), vscale(motion.angular, 1 / TURN_SPEED.normal));
@@ -713,9 +772,13 @@ async function main(): Promise<void> {
     return codes;
   };
 
-  /** Mission 1: toasts as panels go in, and the end card when the run is over. */
+  /** Mission 1: toasts as panels are caught and go in, and the end card when the run is over. */
   const noticeEvents = () => {
     if (!assembly) return;
+    if (grapple.state !== lastGrip) {
+      if (grapple.state === 'latched' && lastGrip === 'drawing' && !tutor?.quick && tutor?.stage !== 'watch') toast.say(`Got ${theTarget(grapple.active)}.`, 'good');
+      lastGrip = grapple.state;
+    }
     if (assembly.next > lastNext) {
       const done = assembly.order[assembly.next - 1].label;
       toast.say(assembly.next < assembly.count ? `${capitalize(done)} latched: ${assembly.next} of ${assembly.count}.` : 'Both panels are in!', 'good', 6000);
@@ -956,6 +1019,34 @@ async function main(): Promise<void> {
     sideCam.look(eyeFrom(tool, [0, 0, 1], 1.4), tool, [0, 0, 1]);
   };
 
+  const markAt = new THREE.Vector3();
+  /**
+   * Puts the pin's diamond where the tool camera sees it. Out of the picture (or behind the camera),
+   * it sits on the picture's edge, in the direction of the pin.
+   */
+  const placePinMark = (approach: Approach | null) => {
+    const show = !!approach && grapple.state === 'open' && !attract;
+    if (pinMark.hidden === show) pinMark.hidden = !show;
+    if (!approach || !show) return;
+    const cam = boresight.camera;
+    const p = markAt.fromArray(readV3(data.site_xpos, 3 * grapple.targets[approach.target].fixture)).applyMatrix4(cam.matrixWorldInverse);
+    let x: number;
+    let y: number;
+    if (p.z < -1e-3) {
+      // In front (the camera looks down its −z): where it lands in the picture, −1..1 each way.
+      p.applyMatrix4(cam.projectionMatrix);
+      [x, y] = [p.x, p.y];
+    } else {
+      const n = Math.hypot(p.x, p.y) || 1;
+      [x, y] = [(10 * p.x) / n, (10 * p.y) / n];
+    }
+    const over = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.86, 1);
+    pinMark.style.left = `${((x / over + 1) / 2) * 100}%`;
+    pinMark.style.top = `${((1 - y / over) / 2) * 100}%`;
+    pinMark.classList.toggle('edge', over > 1);
+    pinMark.classList.toggle('ready', approach.ready);
+  };
+
   const frame = (now: number) => {
     const elapsed = Math.min((now - last) / 1000, 0.25);
     last = now;
@@ -1018,7 +1109,7 @@ async function main(): Promise<void> {
 
     // The keys on screen: the ones held, or the ones the autopilot would be holding.
     const lit = new Set(keys.codes);
-    if (lit.has('ShiftRight')) lit.add('ShiftLeft');
+    if (lit.has('ShiftRight') || keys.fineLock) lit.add('ShiftLeft');
     if (tutor?.stage === 'watch' && tutor.autopilot && !paused()) for (const code of demoKeys(tutor.autopilot.motion)) lit.add(code);
     keycaps.setPressed(lit);
     if (landing.open) landing.setPressed(lit);
@@ -1036,6 +1127,7 @@ async function main(): Promise<void> {
     if (cams !== 'off' && !landing.open) {
       boresight.update();
       view.renderInset(boresight.camera, insets.boresight);
+      placePinMark(approach);
       if (cams === 'both') {
         placeSideCam(approach);
         view.renderInset(sideCam.camera, insets.side);

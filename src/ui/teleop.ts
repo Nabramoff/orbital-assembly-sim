@@ -20,8 +20,31 @@ const TURN: Record<string, [number, number]> = {
 const FINE = ['ShiftLeft', 'ShiftRight'];
 export const JOG_KEYS = new Set([...Object.keys(MOVE), ...Object.keys(TURN), ...FINE]);
 
+/**
+ * What a set of held keys asks for: move along the steering axes (right, up, forward) and turn about
+ * the tool's x, y and z, each −1..1, and whether Shift is down.
+ */
+export function axesFor(codes: Iterable<string>): { move: V3; turn: V3; fine: boolean } {
+  const move: V3 = [0, 0, 0];
+  const turn: V3 = [0, 0, 0];
+  let fine = false;
+  for (const code of codes) {
+    const m = MOVE[code];
+    if (m) move[m[0]] += m[1];
+    const t = TURN[code];
+    if (t) turn[t[0]] += t[1];
+    if (FINE.includes(code)) fine = true;
+  }
+  return { move, turn, fine };
+}
+
 /** Tracks held keys, and on-screen caps held with the pointer, and turns them into jog directions. */
 export class KeyboardJog {
+  /**
+   * Slow, locked on from the screen (a tap on Shift). It's a switch, not a held key, so losing focus
+   * doesn't drop it: what the cap shows and the speed the arm moves at stay the same.
+   */
+  fineLock = false;
   private readonly held = new Set<string>();
   private readonly touched = new Set<string>();
 
@@ -48,30 +71,21 @@ export class KeyboardJog {
   }
 
   get fine(): boolean {
-    return FINE.some((k) => this.held.has(k) || this.touched.has(k));
+    return this.fineLock || FINE.some((k) => this.held.has(k) || this.touched.has(k));
   }
 
   /** Move direction along the steering axes (right, up, forward), each −1..1. */
   get move(): V3 {
-    return this.axes(MOVE);
+    return axesFor(this.codes).move;
   }
 
   /** Turn direction about the tool's x, y and z axes, each −1..1. */
   get turn(): V3 {
-    return this.axes(TURN);
+    return axesFor(this.codes).turn;
   }
 
   get active(): boolean {
     return [...this.codes].some((k) => k in MOVE || k in TURN);
-  }
-
-  private axes(map: Record<string, [number, number]>): V3 {
-    const v: V3 = [0, 0, 0];
-    for (const key of this.codes) {
-      const m = map[key];
-      if (m) v[m[0]] += m[1];
-    }
-    return v;
   }
 }
 

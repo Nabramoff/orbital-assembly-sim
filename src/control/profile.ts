@@ -23,6 +23,14 @@ export const DEFAULT_PROFILE: ProfileLimits = {
   finalGain: 4,
 };
 
+/** A motion profile's state: where the reference is, and how it's moving (world frame). */
+export interface ProfileState {
+  pos: V3;
+  quat: Quat;
+  velocity: V3;
+  spin: V3;
+}
+
 /**
  * Moves a reference pose toward a target with limited speed and acceleration, braking so it arrives
  * without overshoot. The IK tracks the reference, so the arm starts and stops gently however
@@ -42,6 +50,24 @@ export class MotionProfile {
     this.quat = [...quat];
     this.velocity = [0, 0, 0];
     this.spin = [0, 0, 0];
+  }
+
+  /** Everything it carries from one update to the next, to save a moment of a run. */
+  state(): ProfileState {
+    return { pos: [...this.pos], quat: [...this.quat], velocity: [...this.velocity], spin: [...this.spin] };
+  }
+
+  /** Picks up exactly where `state()` left off. */
+  restore(s: ProfileState): void {
+    this.pos = [...s.pos];
+    this.quat = [...s.quat];
+    this.velocity = [...s.velocity];
+    this.spin = [...s.spin];
+  }
+
+  /** How fast the reference is moving (m/s, world frame) and turning (rad/s, world frame). */
+  get motion(): { velocity: V3; spin: V3 } {
+    return { velocity: [...this.velocity], spin: [...this.spin] };
   }
 
   /** Advances by `dt` toward the target. */

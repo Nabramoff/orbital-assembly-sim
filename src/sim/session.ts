@@ -11,10 +11,32 @@ import { LEO_400, OrbitalCoupling, type OrbitSpec } from './orbit';
 import { ArmIk } from '../control/ik';
 import { AttitudeHold } from '../control/attitude';
 import { ReactionControl } from '../control/rcs';
-import { MotionProfile } from '../control/profile';
-import { mat3ToQuat, qexp, qmul, qnormalize, readV3, vadd, vnorm, vscale, vsub, type V3 } from '../math';
+import { MotionProfile, type ProfileState } from '../control/profile';
+import { mat3ToQuat, qexp, qmul, qnormalize, readV3, vadd, vnorm, vscale, vsub, type Quat, type V3 } from '../math';
 
 export type { Pose };
+
+/**
+ * A moment of a run, saved whole: the physics (every body's pose and velocity, the wheels, the
+ * drifting panels, the servo targets) and what the controllers carry from one update to the next
+ * (the tool target, the motion profile, the attitude to hold). Restored, the run carries on exactly
+ * as if it had been flown there.
+ */
+export interface SessionSnapshot {
+  time: number;
+  qpos: number[];
+  qvel: number[];
+  ctrl: number[];
+  act: number[];
+  /** Physics steps since the last control update (0 when the next step runs one). */
+  phase: number;
+  target: Pose;
+  home: Pose;
+  profile: ProfileState;
+  attitudeReference: Quat;
+}
+
+const clonePose = (p: Pose): Pose => ({ pos: [...p.pos], quat: [...p.quat] });
 
 /** How the player is jogging the tool target right now. */
 export interface Jog {
@@ -98,27 +120,61 @@ export class Session {
   }
 
   /**
-   * Back to the starting keyframe: latches open, target on the tool, hold the starting attitude. In
-   * orbit, the chief starts over at the system's centre of mass, with Earth straight down (−z). The
-   * player's switches (attitude hold, RCS, orbit) stay as they are.
+   * Back to the starting keyframe: latches open, target on the tool, hold the starting attitude. Or,
+   * given a snapshot, to that moment instead, with the latches open and the mission's clock at zero.
+   * In orbit, the chief starts over at the system's centre of mass, with Earth straight down (−z).
+   * The player's switches (attitude hold, RCS, orbit) stay as they are.
    */
-  reset(): void {
-    resetToKey(this.mj, this.model, this.data, this.startKey);
-    this.data.xfrc_applied.fill(0);
-    this.orbit.reset(this.data);
+  reset(start?: SessionSnapshot): void {
+    const { mj, model, data } = this;
+    resetToKey(mj, model, data, this.startKey);
+    if (start) {
+      data.time = start.time;
+      data.qpos.set(start.qpos);
+      data.qvel.set(start.qvel);
+      data.ctrl.set(start.ctrl);
+      if (start.act.length) data.act.set(start.act);
+      mj.mj_forward(model, data);
+    }
+    data.xfrc_applied.fill(0);
+    this.orbit.reset(data);
     this.rcs.reset();
-    this.grapple.release(this.data);
+    this.grapple.release(data);
     this.grapple.disabled.clear();
     this.assembly?.reset();
     this.mission.reset();
-    this.ik.sync(this.data);
-    this.target = this.toolPose();
-    this.home = this.target;
-    this.profile.reset(this.target.pos, this.target.quat);
-    this.attitude.reference = this.attitude.busQuat(this.data);
+    this.ik.sync(data);
+    if (start) {
+      this.target = clonePose(start.target);
+      this.home = clonePose(start.home);
+      this.profile.restore(start.profile);
+      this.attitude.reference = [...start.attitudeReference];
+    } else {
+      this.target = this.toolPose();
+      this.home = this.target;
+      this.profile.reset(this.target.pos, this.target.quat);
+      this.attitude.reference = this.attitude.busQuat(data);
+    }
     this.script = null;
     this.pilot = null;
-    this.tick = 0;
+    this.tick = start?.phase ?? 0;
+  }
+
+  /** This moment of the run, to `reset` to later. Save it with the latches open. */
+  snapshot(): SessionSnapshot {
+    const d = this.data;
+    return {
+      time: d.time,
+      qpos: Array.from(d.qpos as Float64Array),
+      qvel: Array.from(d.qvel as Float64Array),
+      ctrl: Array.from(d.ctrl as Float64Array),
+      act: Array.from(d.act as Float64Array),
+      phase: this.tick % IK_EVERY,
+      target: clonePose(this.target),
+      home: clonePose(this.home),
+      profile: this.profile.state(),
+      attitudeReference: [...this.attitude.reference],
+    };
   }
 
   /** Measured tool pose, from fresh kinematics. */

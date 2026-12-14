@@ -82,6 +82,7 @@ input {
 
 /* Key caps in running text: the coach card, the help, the landing page. */
 .coach-keys kbd,
+.coach-press kbd,
 .help-caps kbd,
 .ld-keys kbd {
   display: inline-block;
@@ -424,6 +425,22 @@ input {
   color: var(--gold-soft);
 }
 
+/* The key the coach says to press next. */
+.kc-cap.hint:not(.down) {
+  border-color: var(--gold);
+  animation: kc-hint 1.4s ease-in-out infinite;
+}
+
+@keyframes kc-hint {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px rgba(243, 196, 107, 0.4), 0 0 12px rgba(243, 196, 107, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(243, 196, 107, 0.12), 0 0 4px rgba(243, 196, 107, 0.08);
+  }
+}
+
 /* A switch that's on: a green light in the corner. */
 .kc-cap.on::after {
   content: '';
@@ -573,6 +590,54 @@ button.kc-action:focus-visible {
   color: var(--faint);
   font-size: 12px;
   font-weight: 500;
+}
+
+/* "Shift + A — move left 7 cm": the keys to press lead the instruction. */
+.coach-press {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 2px;
+  vertical-align: 1px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Beside the instruction: which way the move keys steer right now (F switches), and the step. */
+.coach-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.coach-frame {
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.coach-frame[data-frame='tool'] {
+  border-color: rgba(243, 196, 107, 0.5);
+  color: var(--gold-soft);
+}
+
+/* Live numbers under the instruction, updated in place. */
+.coach-live {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-live[hidden] {
+  display: none;
 }
 
 .coach-body {
@@ -861,6 +926,30 @@ button.kc-action:focus-visible {
 #boresight.ready .reticle {
   border: 2px solid var(--good);
   box-shadow: 0 0 12px rgba(126, 224, 161, 0.6);
+}
+
+/* The pin on the tool camera: a diamond to bring onto the crosshair. Out of the picture, it waits on the edge, the way to go. */
+.pin-mark {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--gold);
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.pin-mark[hidden] {
+  display: none;
+}
+
+.pin-mark.edge {
+  background: rgba(243, 196, 107, 0.45);
+}
+
+.pin-mark.ready {
+  border-color: var(--good);
+  box-shadow: 0 0 8px rgba(126, 224, 161, 0.6);
 }
 
 #perf {
@@ -2132,7 +2221,8 @@ body.landing-open #status {
 @media (prefers-reduced-motion: reduce) {
   #landing *,
   #landing *::after,
-  .end-card {
+  .end-card,
+  .kc-cap.hint {
     animation: none !important;
   }
 

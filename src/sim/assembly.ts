@@ -2,7 +2,7 @@ import type { MjData, MjModel, Mujoco } from './mujoco';
 import { requireId } from './servicer';
 import { closeWeldHere, type Grapple } from './grapple';
 import type { AssemblyConfig } from './level';
-import { mat3ToQuat, qangle, qconj, qmul, qrotate, readQuat, readV3, vadd, vnorm, vsub, type Quat, type V3 } from '../math';
+import { mat3ToQuat, qangle, qconj, qmul, qrotate, readQuat, readV3, vadd, vdot, vnorm, vsub, type Quat, type V3 } from '../math';
 
 export interface Pose {
   pos: V3;
@@ -26,6 +26,15 @@ export interface BayAlignment {
   speed: number;
   rateDeg: number;
   ready: boolean;
+  /** The held panel's mount and its bay (world): they have to meet, position and orientation both. */
+  mount: Pose;
+  bay: Pose;
+  /** Mount to bay (m, world frame). */
+  offset: V3;
+  /** The mount's velocity relative to the bay's (m/s, world). */
+  relVelocity: V3;
+  /** How fast the gap is closing (m/s), positive when closing. */
+  closing: number;
 }
 
 /** Seated within this distance (m) and angle (rad), the latch closes. */
@@ -133,7 +142,8 @@ export class Assembly {
     const s = this.bays[this.next];
     const mount = this.sitePose(data, s.mountSite);
     const bay = this.sitePose(data, s.baySite);
-    const distance = vnorm(vsub(mount.pos, bay.pos));
+    const offset = vsub(bay.pos, mount.pos);
+    const distance = vnorm(offset);
     const angleDeg = (qangle(mount.quat, bay.quat) * 180) / Math.PI;
     const site = this.mj.mjtObj.mjOBJ_SITE.value;
     this.mj.mj_objectVelocity(this.model, data, site, s.mountSite, this.vel, 0);
@@ -141,9 +151,22 @@ export class Assembly {
     this.mj.mj_objectVelocity(this.model, data, site, s.baySite, this.vel, 0);
     const b = Array.from(this.vel.GetView() as Float64Array);
     const rateDeg = (vnorm([a[0] - b[0], a[1] - b[1], a[2] - b[2]]) * 180) / Math.PI;
-    const speed = vnorm([a[3] - b[3], a[4] - b[4], a[5] - b[5]]);
+    const relVelocity: V3 = [a[3] - b[3], a[4] - b[4], a[5] - b[5]];
+    const speed = vnorm(relVelocity);
+    const closing = distance > 1e-4 ? vdot(relVelocity, offset) / distance : 0;
     const e = this.config.latch;
-    return { distance, angleDeg, speed, rateDeg, ready: distance <= e.distance && angleDeg <= e.angleDeg && speed <= e.speed && rateDeg <= e.rateDeg };
+    return {
+      distance,
+      angleDeg,
+      speed,
+      rateDeg,
+      ready: distance <= e.distance && angleDeg <= e.angleDeg && speed <= e.speed && rateDeg <= e.rateDeg,
+      mount,
+      bay,
+      offset,
+      relVelocity,
+      closing,
+    };
   }
 
   /** Tool pose that puts the held panel exactly in its bay, given how the tool holds it now. */
