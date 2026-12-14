@@ -65,9 +65,20 @@ export class MotionProfile {
     this.spin = [...s.spin];
   }
 
-  /** How fast the reference is moving (m/s, world frame) and turning (rad/s, world frame). */
-  get motion(): { velocity: V3; spin: V3 } {
-    return { velocity: [...this.velocity], spin: [...this.spin] };
+  /** How fast the reference is moving (m/s) and turning (rad/s). */
+  get speed(): number {
+    return vnorm(this.velocity);
+  }
+
+  get turnRate(): number {
+    return vnorm(this.spin);
+  }
+
+  /** A copy to run ahead on its own, to see where this one is headed; this one doesn't change. */
+  clone(): MotionProfile {
+    const copy = new MotionProfile(this.limits);
+    copy.restore(this.state());
+    return copy;
   }
 
   /** Advances by `dt` toward the target. */

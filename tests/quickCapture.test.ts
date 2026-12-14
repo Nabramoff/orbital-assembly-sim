@@ -4,6 +4,7 @@ import { modelFiles } from '../src/sim/models';
 import { Session, type SessionSnapshot } from '../src/sim/session';
 import { LEVEL1 } from '../src/sim/level';
 import type { Approach } from '../src/sim/grapple';
+import { measureLineUp, type LineUp } from '../src/sim/lineUp';
 import { Autopilot, panelLegs, toolPose } from '../src/sim/autopilot';
 import { jogFor, steerBasis, type SteerBasis, type SteerFrame } from '../src/control/steering';
 import { axesFor } from '../src/ui/teleop';
@@ -55,6 +56,12 @@ class Player {
 function approach(): Approach {
   refreshKinematics(mj, model, data);
   return s.grapple.approach(data)!;
+}
+
+/** Fresh kinematics, then the frame's whole reading, as the app takes it for the coach (with the stop point). */
+function look(): LineUp {
+  refreshKinematics(mj, model, data);
+  return measureLineUp(s);
 }
 
 function steps(seconds: number, each?: () => void): void {
@@ -167,7 +174,8 @@ function followCoach(player: Player, limit = 60): { cues: Cue[]; latchedAt: numb
     if (i % 20 === 0) {
       if (s.grapple.state === 'latched') latchedAt = data.time - start;
       else if (s.grapple.state === 'open') {
-        const cue = grabCue(approach(), player.basis(), prev, s.grapple.limits);
+        const lu = look();
+        const cue = grabCue(lu.approach!, player.basis(), prev, s.grapple.limits, lu.scope?.stop);
         if (!prev || cue.step !== prev.step || cue.press !== prev.press) cues.push(cue);
         prev = cue;
         if (cue.step === 'grab') {
@@ -282,8 +290,9 @@ describe('Quick Capture: the coach', () => {
       for (let i = 0; i < 20_000 && a.along > -0.02; i++) {
         s.step();
         if (i % 50) continue;
-        a = approach();
-        prev = grabCue(a, player.basis(), prev, s.grapple.limits);
+        const lu = look();
+        a = lu.approach!;
+        prev = grabCue(a, player.basis(), prev, s.grapple.limits, lu.scope?.stop);
         seen.add(prev.step);
         // The key that would move the tool along its own axis, toward the pin, in this frame.
         const b = player.basis();

@@ -39,6 +39,9 @@ export interface Approach extends CaptureEnvelope {
   lateralMiss: number;
   /** The tool's velocity relative to the pin's (m/s, world): vTool − vPin. */
   relVelocity: V3;
+  /** The pin's own motion (world): its velocity (m/s) and its body's spin (rad/s), to say where it will be. */
+  pinVelocity: V3;
+  pinSpin: V3;
   /** How fast the gap is closing (m/s): the relative velocity along the line to the pin, positive when closing. A fast pass sideways barely counts here, though it does in `speed`. */
   closing: number;
 }
@@ -271,6 +274,8 @@ export class Grapple {
       lateralMiss: vnorm(lateral),
       relVelocity,
       closing,
+      pinVelocity: [p[3], p[4], p[5]],
+      pinSpin: [p[0], p[1], p[2]],
     };
   }
 

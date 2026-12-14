@@ -952,6 +952,346 @@ button.kc-action:focus-visible {
   box-shadow: 0 0 8px rgba(126, 224, 161, 0.6);
 }
 
+/*
+ * The approach instrument, beside the tool camera: in the side view's place while it's open (near a
+ * pin or a bay), a bar over it while folded. A scope (fixed crosshair, a diamond for the target, a
+ * dashed ring for the range limit at zero depth), a strip for depth and where the arm would stop, the
+ * four limits, and the next step.
+ */
+#sidecol {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 240px;
+}
+
+#views.scope-open #sidecam {
+  display: none;
+}
+
+.instrument {
+  box-sizing: border-box;
+  padding: 6px 10px 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--soft);
+  font-size: 11.5px;
+  pointer-events: auto;
+  user-select: none;
+  transition: border-color 0.15s;
+}
+
+.instrument[hidden] {
+  display: none;
+}
+
+.instrument.ready {
+  border-color: rgba(126, 224, 161, 0.6);
+}
+
+.ins-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ins-title {
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ins-short {
+  display: none;
+}
+
+.ins-range {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ins-fold {
+  flex: none;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--soft);
+  font: 600 13px/1 var(--sans);
+  cursor: pointer;
+}
+
+.ins-fold:hover {
+  background: rgba(230, 227, 238, 0.08);
+  color: var(--fg);
+}
+
+.ins-fold:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+.ins-body,
+.ins-notes {
+  display: none;
+}
+
+.instrument.open .ins-body {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.instrument.open .ins-notes {
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ins-pictures {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+
+.ins-scope {
+  width: 104px;
+  height: 104px;
+}
+
+.ins-rim {
+  fill: rgba(8, 7, 14, 0.4);
+  stroke: var(--line-strong);
+  stroke-width: 0.02;
+}
+
+.ins-cross {
+  stroke: rgba(230, 227, 238, 0.3);
+  stroke-width: 0.012;
+}
+
+.ins-tick {
+  stroke: rgba(230, 227, 238, 0.45);
+  stroke-width: 0.012;
+}
+
+.ins-scale {
+  fill: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.19px;
+}
+
+.ins-rolltext {
+  fill: var(--gold-soft);
+}
+
+.ins-ring {
+  fill: none;
+  stroke: rgba(126, 224, 161, 0.75);
+  stroke-width: 0.018;
+  stroke-dasharray: 0.06 0.05;
+}
+
+.ins-mark {
+  fill: rgba(243, 196, 107, 0.28);
+  stroke: var(--gold);
+  stroke-width: 0.026;
+  stroke-linejoin: round;
+}
+
+.ins-mark.ready {
+  fill: rgba(126, 224, 161, 0.4);
+  stroke: var(--good);
+}
+
+.ins-mark.behind {
+  fill: none;
+  stroke: var(--alarm);
+  stroke-dasharray: 0.04 0.03;
+}
+
+.ins-roll {
+  stroke: var(--gold-soft);
+  stroke-width: 0.022;
+  stroke-linecap: round;
+}
+
+.ins-aim {
+  fill: none;
+  stroke: var(--soft);
+  stroke-width: 0.024;
+  stroke-linecap: round;
+}
+
+.ins-aimline {
+  stroke: rgba(195, 191, 208, 0.45);
+  stroke-width: 0.012;
+  stroke-dasharray: 0.03 0.03;
+}
+
+.ins-depth {
+  width: 14px;
+  height: 104px;
+  overflow: visible;
+}
+
+.ins-strip {
+  fill: rgba(230, 227, 238, 0.07);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.ins-zone {
+  fill: rgba(126, 224, 161, 0.3);
+}
+
+.ins-contact {
+  stroke: var(--soft);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.ins-stop {
+  stroke: var(--fg);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.ins-stop[data-tone='good'] {
+  stroke: var(--good);
+}
+
+.ins-stop[data-tone='alarm'] {
+  stroke: var(--alarm);
+}
+
+.ins-tool {
+  fill: var(--gold);
+}
+
+.ins-tool.behind {
+  fill: var(--alarm);
+}
+
+.ins-rows {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  transition: opacity 0.2s;
+}
+
+/* Drawing in or seating: the limits were for before, so they step back. */
+.instrument.engaged .ins-rows {
+  opacity: 0.45;
+}
+
+/* Each limit on two lines: its name and a check, then the reading and the limit. */
+.ins-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    'label check'
+    'value limit';
+  column-gap: 4px;
+  line-height: 1.15;
+}
+
+.ins-row + .ins-row {
+  margin-top: 2px;
+}
+
+.ins-row dt {
+  grid-area: label;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ins-row dd {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.ins-value {
+  grid-area: value;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.ins-limit {
+  grid-area: limit;
+  color: var(--faint);
+}
+
+.ins-check {
+  grid-area: check;
+  font-weight: 700;
+}
+
+.ins-row[data-ok='true'] .ins-check {
+  color: var(--good);
+}
+
+.ins-row[data-ok='false'] .ins-check,
+.ins-row[data-ok='false'] .ins-value {
+  color: var(--warn);
+}
+
+/* The tones are the page's own; muted a step brighter here, on the glass. */
+.ins-notes [data-tone='muted'],
+.ins-sep {
+  color: var(--muted);
+}
+
+.ins-notes [data-tone='alarm'] {
+  font-weight: 600;
+}
+
+.ins-next {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ins-next[hidden] {
+  display: none;
+}
+
+.ins-next[data-tone='good'] {
+  color: var(--good);
+}
+
+.ins-next[data-tone='warn'] {
+  color: var(--warn);
+}
+
+.ins-next[data-tone='alarm'] {
+  color: var(--alarm);
+}
+
+.ins-next-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #perf {
   position: fixed;
   right: var(--edge);
@@ -2201,6 +2541,81 @@ body.landing-open #status {
     width: var(--panel-width);
     height: 105px;
     box-sizing: border-box;
+    pointer-events: auto;
+    cursor: zoom-in;
+  }
+
+  #sidecol {
+    width: var(--panel-width);
+  }
+
+  .instrument {
+    padding: 6px 8px 7px;
+    font-size: 11px;
+    cursor: zoom-in;
+  }
+
+  .ins-scope {
+    width: 92px;
+    height: 92px;
+  }
+
+  .ins-depth {
+    height: 92px;
+  }
+
+  .instrument.open .ins-body {
+    justify-content: center;
+  }
+
+  /* Folded small: the scope and the next step. A tap brings the numbers up, bigger. */
+  #views:not(.big) .ins-rows,
+  #views:not(.big) .ins-notes {
+    display: none !important;
+  }
+
+  /* Small, the head takes the short name ("Pin 1"), and the next step wraps rather than cut off. */
+  #views:not(.big) .ins-title:not(.ins-short) {
+    display: none;
+  }
+
+  #views:not(.big) .ins-short {
+    display: inline;
+  }
+
+  .ins-next {
+    font-size: 11.5px;
+  }
+
+  #views:not(.big) .ins-next-text {
+    white-space: normal;
+  }
+
+  /* Enlarged: over the bottom of the screen, above the keys, the instrument and the tool camera side by side. */
+  #views.big {
+    position: fixed;
+    left: var(--edge);
+    right: var(--edge);
+    bottom: calc(var(--dock-h, 180px) + var(--edge) + 6px);
+    z-index: 6;
+    flex-direction: row;
+    align-items: flex-end;
+  }
+
+  #views.big #sidecol {
+    flex: 1;
+    width: auto;
+  }
+
+  #views.big #boresight {
+    flex: 1;
+    width: auto;
+    height: 170px;
+    cursor: zoom-out;
+  }
+
+  #views.big .instrument {
+    cursor: zoom-out;
   }
 
   #sidecam,

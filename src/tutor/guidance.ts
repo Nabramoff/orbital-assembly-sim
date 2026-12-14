@@ -1,5 +1,6 @@
 import type { Approach, CaptureEnvelope } from '../sim/grapple';
 import type { BayAlignment } from '../sim/assembly';
+import type { StopEstimate } from '../sim/lineUp';
 import type { Tone } from '../ui/panels';
 import { DEFAULT_PROFILE } from '../control/profile';
 import { inBasis, inToolAxes, type SteerBasis, type SteerFrame } from '../control/steering';
@@ -27,7 +28,9 @@ export type CueStep =
   | 'lift' // holding it: lift it clear
   | 'square' // turn the held panel to match its bay
   | 'ease' // bring the held panel into its bay
-  | 'latching'; // inside the bay's envelope: it latches by itself
+  | 'latching' // inside the bay's envelope: it latches by itself
+  | 'wait' // the jaws or the latch are working: hold still
+  | 'info'; // where to head next, with no one key for it
 
 export interface Cue {
   step: CueStep;
@@ -54,7 +57,8 @@ const BAY_SQUARE_DEG = { enter: 8, leave: 4 };
 
 /**
  * Roughly how far the tool goes if every key is let go now (m): the motion profile brakes at its
- * acceleration limit, and the arm trails the profile by about a tenth of a second.
+ * acceleration limit, and the arm trails the profile by about a tenth of a second. The app has a
+ * better estimate (`StopEstimate`, from a copy of the profile itself); this is for when it's missing.
  */
 export function stoppingDistance(speed: number): number {
   if (speed <= 0) return 0;
@@ -142,7 +146,7 @@ const CORRIDOR_STEPS: CueStep[] = ['turn', 'center', 'close', 'frame', 'slow', '
  * 25 cm out along the pin if not there yet; then, in the corridor down the pin's axis, slow down if
  * coming in too fast, square the tool, put the pin on its line, and close in along it.
  */
-export function grabCue(a: Approach, basis: SteerBasis, prev: Cue | null, env: CaptureEnvelope): Cue {
+export function grabCue(a: Approach, basis: SteerBasis, prev: Cue | null, env: CaptureEnvelope, stop?: StopEstimate | null): Cue {
   const zt = qrotate(a.toolQuat, [0, 0, 1]);
   const zp = qrotate(a.pinQuat, [0, 0, 1]);
   const fromPin = vscale(a.offset, -1);
@@ -153,8 +157,8 @@ export function grabCue(a: Approach, basis: SteerBasis, prev: Cue | null, env: C
   if (a.ready) return { step: 'grab', press: 'Space', codes: ['Space'], text: 'grab', detail: 'Close enough, square and slow: the jaws will take it.', tone: 'good' };
 
   // Heading for the pin faster than the tool can stop: it would run into it.
-  const room = a.along - CONTACT_ALONG;
-  if (a.closing > 0.01 && a.along > 0 && a.lateralMiss < 0.09 && stoppingDistance(a.closing) > room) {
+  const overrun = stop?.available ? stop.rel[2] < CONTACT_ALONG && Math.hypot(stop.rel[0], stop.rel[1]) < 0.09 : a.lateralMiss < 0.09 && stoppingDistance(a.closing) > a.along - CONTACT_ALONG;
+  if (a.closing > 0.01 && a.along > 0 && overrun) {
     return { step: 'stop', press: '', codes: [], text: 'Stop: let go of the move keys', detail: `Closing at ${speedText(a.closing)}, too fast to stop before the pin.`, tone: 'alarm' };
   }
 
@@ -230,11 +234,13 @@ function squareUp(zt: V3, zp: V3): V3 {
  * Holding the next panel, near its bay: what to do to latch it. Null when it's still far off
  * (over 35 cm), where the way round matters more than any one key.
  */
-export function bayCue(al: BayAlignment, basis: SteerBasis, prev: Cue | null, latch: CaptureEnvelope): Cue | null {
+export function bayCue(al: BayAlignment, basis: SteerBasis, prev: Cue | null, latch: CaptureEnvelope, stop?: StopEstimate | null): Cue | null {
   const last = lastCode(prev);
   const letGo = 'It latches by itself; Space would let go of it.';
   if (al.ready) return { step: 'latching', press: '', codes: [], text: 'Hold still: the bay is taking it', detail: 'Inside the latch’s limits.', tone: 'good' };
-  if (al.closing > 0.01 && stoppingDistance(al.closing) > al.distance - 0.01 && al.distance < 0.35) {
+  // Coming in faster than it can stop: it would run into the bus. (`rel[2]` is how far out of the bay it would stop.)
+  const overrun = stop?.available ? stop.rel[2] < 0.01 && Math.hypot(stop.rel[0], stop.rel[1]) < 0.3 : stoppingDistance(al.closing) > al.distance - 0.01;
+  if (al.closing > 0.01 && al.distance < 0.35 && overrun) {
     return { step: 'stop', press: '', codes: [], text: 'Stop: let go of the move keys', detail: `Closing at ${speedText(al.closing)}, too fast to stop before the bay.`, tone: 'alarm' };
   }
   const turn = qlog(qmul(al.bay.quat, qconj(al.mount.quat))); // world rotation, panel to bay

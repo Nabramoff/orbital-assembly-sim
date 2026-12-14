@@ -1,7 +1,7 @@
 import './style.css';
 import * as THREE from 'three';
 import wasmUrl from '@mujoco/mujoco/mujoco.wasm?url';
-import { loadModel, loadMujoco } from './sim/mujoco';
+import { loadModel, loadMujoco, refreshKinematics } from './sim/mujoco';
 import { modelFiles } from './sim/models';
 import { add, measureMomentum, norm, spacecraftMomentum, sub, type Momentum, type Vec3 } from './sim/momentum';
 import { planSteps } from './sim/loop';
@@ -9,6 +9,7 @@ import { Session } from './sim/session';
 import { CAPTURE_ENVELOPE, type Approach, type LatchState } from './sim/grapple';
 import type { AssemblyPhase, BayAlignment } from './sim/assembly';
 import { LEVEL1 } from './sim/level';
+import { measureLineUp, type LineUp } from './sim/lineUp';
 import { LEO_400 } from './sim/orbit';
 import type { MissionState } from './sim/mission';
 import { Autopilot, panelLegs, type Motion } from './sim/autopilot';
@@ -30,6 +31,7 @@ import { lastMission, missionById, missionFromUrl, missionUrl, playable, setLast
 import { KeyboardJog, keysFor } from './ui/teleop';
 import { KeycapBar, MOVE_CLUSTER, TURN_CLUSTER, type Action } from './ui/keycaps';
 import { Coach } from './ui/coach';
+import { Instrument, instrumentView, refusal } from './ui/instrument';
 import { Landing } from './ui/landing';
 import { EndCard, type EndCardContent } from './ui/endCard';
 import { ScreenLabels } from './ui/labels';
@@ -225,6 +227,14 @@ async function main(): Promise<void> {
     boresight: document.getElementById('boresight')!,
     side: document.getElementById('sidecam')!,
   };
+  /** Phones: the insets stack under the panels, and a tap on one enlarges them. */
+  const narrow = window.matchMedia('(max-width: 720px)');
+  const enlarge = () => {
+    if (narrow.matches) insets.views.classList.toggle('big');
+  };
+  const instrument = new Instrument(document.getElementById('instrument')!, () => updateInstrument(lastLook));
+  instrument.element.addEventListener('click', enlarge);
+  insets.boresight.addEventListener('click', enlarge);
   // The pin, marked on the tool camera: a diamond to bring onto the crosshair.
   const pinMark = document.createElement('i');
   pinMark.className = 'pin-mark';
@@ -298,6 +308,9 @@ async function main(): Promise<void> {
     document.documentElement.style.setProperty('--top-h', height > 0 ? `${height + 8}px` : '0px');
     document.body.classList.toggle('coach-up', coach.visible);
   }).observe(top);
+  // The keys' height, so the enlarged insets on a phone sit just above them.
+  const dock = document.getElementById('dock')!;
+  new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', `${dock.offsetHeight}px`)).observe(dock);
   const perf = document.getElementById('perf')!;
   perf.hidden = !DEBUG;
   const toast = new Toast(document.getElementById('toast')!);
@@ -314,6 +327,8 @@ async function main(): Promise<void> {
   let handlesWanted = true;
   let steer: SteerFrame = 'view';
   let cams: 'both' | 'boresight' | 'off' = window.matchMedia('(max-width: 720px)').matches ? 'boresight' : 'both';
+  /** This frame's reading of what's being lined up: the coach, the instrument and a refused grab's message all use it. */
+  let lastLook: LineUp = { approach: null, alignment: null, scope: null };
   let warp = 1;
   let lastNext = 0;
   let lastPhase: AssemblyPhase = 'assembling';
@@ -426,16 +441,6 @@ async function main(): Promise<void> {
     tutor?.reset();
   };
 
-  /** Why a grab didn't happen, and what would make it: a headline and the numbers. */
-  const notReady = (a: Approach | null): [string, string] => {
-    const e = CAPTURE_ENVELOPE;
-    if (!a) return ['Nothing in reach', ''];
-    if (a.distance > e.distance) return ['Too far to grab', `${fixed(a.distance * 100, 1)} cm from the pin. Get within ${e.distance * 100} cm.`];
-    if (a.angleDeg > e.angleDeg) return ['Not lined up', `${fixed(a.angleDeg, 1)}° off the pin. Get within ${e.angleDeg}°.`];
-    if (a.speed > e.speed) return ['Moving too fast', `${fixed(a.speed * 100, 1)} cm/s. Slow to under ${e.speed * 100} cm/s.`];
-    return ['Turning too fast', `${fixed(a.rateDeg, 1)}°/s. Slow to under ${e.rateDeg}°/s.`];
-  };
-
   const grab = () => {
     if (runOver() || endCard.open) return;
     tutor?.takeOver();
@@ -449,7 +454,8 @@ async function main(): Promise<void> {
     else {
       // The jaws snap shut anyway, on nothing, and the callout says why.
       missAt = performance.now();
-      callout.show(...notReady(grapple.approach(data)));
+      // Why, from the reading the instrument shows (the state hasn't moved since it was taken).
+      callout.show(...refusal(lastLook.scope));
       placeCallout();
     }
   };
@@ -482,7 +488,7 @@ async function main(): Promise<void> {
   };
   const setCams = (mode: typeof cams) => {
     cams = mode;
-    insets.views.hidden = mode === 'off';
+    insets.boresight.hidden = mode === 'off';
     insets.side.hidden = mode !== 'both';
     keycaps.setOn('KeyC', mode !== 'off');
   };
@@ -1019,6 +1025,17 @@ async function main(): Promise<void> {
     sideCam.look(eyeFrom(tool, [0, 0, 1], 1.4), tool, [0, 0, 1]);
   };
 
+  /** The approach instrument: open near a pin or bay, with the coach's next step whether the card is up or not. */
+  const updateInstrument = (look: LineUp) => {
+    const sc = look.scope;
+    const show = !!sc && !attract && !landing.open && !runOver();
+    const title = !sc ? '' : sc.kind === 'pin' ? `${capitalize(targetName(sc.index))} pin` : capitalize(assembly?.order[sc.index]?.bay ?? 'bay');
+    // On a phone's small inset: "Pin 1" for panel 1's pin.
+    const short = sc?.kind === 'pin' ? `Pin ${targetName(sc.index).match(/\d+/)?.[0] ?? ''}`.trim() : title;
+    instrument.update(sc && show ? instrumentView(sc, title, steer, tutor?.next ?? null, short) : null, sc?.distance ?? null);
+    insets.views.classList.toggle('scope-open', show && instrument.fold.open);
+  };
+
   const markAt = new THREE.Vector3();
   /**
    * Puts the pin's diamond where the tool camera sees it. Out of the picture (or behind the camera),
@@ -1070,14 +1087,20 @@ async function main(): Promise<void> {
       frameForLanding();
     }
 
-    // Fresh positions and velocities for rendering, readouts and the guides.
+    // Fresh positions and velocities for rendering, readouts and the guides: the physics steps leave
+    // them from partway through the last step. (Everything in the sim works its own out before reading
+    // them, so this doesn't change the run.) Then one reading of what's being lined up, for the coach,
+    // the instrument and a refused grab's message alike.
+    refreshKinematics(mj, model, data);
     const toolPos = readV3(data.site_xpos, 3 * servicer.toolSite);
-    const approach = grapple.state !== 'latched' ? grapple.approach(data) : null;
-    const alignment = assembly?.alignment(data) ?? null;
+    const look = measureLineUp(session);
+    lastLook = look;
+    const { approach, alignment } = look;
     if (!landing.open) {
-      tutor?.update(approach, alignment);
+      tutor?.update(look);
       noticeEvents();
     }
+    updateInstrument(look);
 
     bodies.sync(data);
     // The jaws swing (about 0.4 s end to end), closing as the latch draws a ball in. A grab that

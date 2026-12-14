@@ -35,6 +35,9 @@ export interface BayAlignment {
   relVelocity: V3;
   /** How fast the gap is closing (m/s), positive when closing. */
   closing: number;
+  /** The bay's own motion (world): its velocity (m/s) and the bus's spin (rad/s). */
+  bayVelocity: V3;
+  baySpin: V3;
 }
 
 /** Seated within this distance (m) and angle (rad), the latch closes. */
@@ -166,6 +169,8 @@ export class Assembly {
       offset,
       relVelocity,
       closing,
+      bayVelocity: [b[3], b[4], b[5]],
+      baySpin: [b[0], b[1], b[2]],
     };
   }
 

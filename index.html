@@ -20,9 +20,12 @@
     <div id="labels" aria-hidden="true"></div>
     <aside id="hud-left" aria-label="Spacecraft status"><div id="modes"></div></aside>
     <aside id="hud-right" aria-label="Mission and arm status">
-      <div id="views" aria-hidden="true">
-        <div id="sidecam" class="inset"><span class="inset-label">Side view</span></div>
-        <div id="boresight" class="inset"><span class="inset-label">Tool camera</span><i class="reticle"></i></div>
+      <div id="views">
+        <div id="sidecol">
+          <section id="instrument" aria-label="Approach instrument" hidden></section>
+          <div id="sidecam" class="inset" aria-hidden="true"><span class="inset-label">Side view</span></div>
+        </div>
+        <div id="boresight" class="inset" aria-hidden="true"><span class="inset-label">Tool camera</span><i class="reticle"></i></div>
       </div>
     </aside>
     <div id="top">

@@ -1,6 +1,7 @@
 import type { Session, SessionSnapshot } from '../sim/session';
 import type { Approach, LatchState } from '../sim/grapple';
 import type { BayAlignment } from '../sim/assembly';
+import type { LineUp, StopEstimate } from '../sim/lineUp';
 import { Autopilot, panelLegs, toolPose, type Leg } from '../sim/autopilot';
 import type { SteerBasis, SteerFrame } from '../control/steering';
 import type { Coach, CoachAction, CoachContent } from '../ui/coach';
@@ -53,6 +54,8 @@ export interface Level1App extends TrainingHooks {
 }
 
 const WARPS = [1, 2, 4];
+/** While the jaws draw a pin in: nothing to press. */
+const HOLD_STILL_GRAB: Cue = { step: 'wait', press: '', codes: [], text: 'Grabbing… hold still', tone: 'good' };
 /** How far to lift a panel clear after grabbing it (m, straight up). */
 export const LIFT = 0.1;
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -84,8 +87,15 @@ export class Level1Tutor {
   private lastNext = 0;
   private latchedAt = -Infinity;
   private lastLeg = -1;
+  /**
+   * The next thing to do, as the coach puts it, worked out even with the tips hidden: the approach
+   * instrument shows it too. Null while the autopilot flies, and when there's nothing to do.
+   */
+  next: Cue | null = null;
   /** The last cue given, for the guidance's hysteresis. */
   private cue: Cue | null = null;
+  /** Where the arm would stop if the keys were let go, from this frame's line-up reading. */
+  private stop: StopEstimate | null = null;
   private grip: LatchState = 'open';
   private lastApproach: Approach | null = null;
   /** The tool's height when the grip last closed (m), and whether it has been lifted clear since. */
@@ -111,6 +121,7 @@ export class Level1Tutor {
     this.lastNext = 0;
     this.latchedAt = -Infinity;
     this.cue = null;
+    this.next = null;
     this.grip = 'open';
     this.lastApproach = null;
     this.lifted = true;
@@ -167,8 +178,11 @@ export class Level1Tutor {
     this.fly(null);
   }
 
-  /** Call every frame, with the grapple's approach and the held panel's alignment (or null). */
-  update(approach: Approach | null, alignment: BayAlignment | null): void {
+  /** Call every frame, with this frame's line-up reading. */
+  update(look: LineUp): void {
+    const { approach, alignment } = look;
+    this.stop = look.scope?.stop ?? null;
+    this.next = null;
     const s = this.app.session;
     const assembly = s.assembly!;
     if (assembly.next > this.lastNext) {
@@ -266,7 +280,7 @@ export class Level1Tutor {
     const g = s.grapple;
     const actions: CoachAction[] = [{ label: 'Watch full demo', onClick: () => this.app.watchDemo() }];
     if (s.mission.stats.time > 3) actions.unshift({ label: 'Start over', onClick: () => this.app.retryCapture() });
-    // G hides the coach here too; the capture still counts.
+    // G hides the coach here too; the capture still counts, and the instrument still says what's next.
     const quiet = () => {
       this.app.hint([]);
       this.coach.hide();
@@ -289,6 +303,7 @@ export class Level1Tutor {
       });
     }
     if (g.state === 'drawing') {
+      this.next = HOLD_STILL_GRAB;
       if (!this.tips) return quiet();
       this.app.hint([]);
       return this.coach.show({ title: 'Grabbing…', frame: this.app.steer, body: 'The jaws are closing on the ball and drawing it in. Hold still.', tone: 'good', actions, progress: 0.65 });
@@ -312,8 +327,9 @@ export class Level1Tutor {
         this.app.quickCaptureDone({ ...q.result });
         return;
       }
-      if (!this.tips) return quiet();
       const cue = liftCue(this.app.steer, lifted, LIFT);
+      this.next = cue;
+      if (!this.tips) return quiet();
       const live =
         this.app.steer === 'view'
           ? `As the arm lifts, the spacecraft tips ${tipped.toFixed(1)}° the other way, and the wheels spin up (${Math.round(fill * 100)}%) to turn it back.`
@@ -327,8 +343,10 @@ export class Level1Tutor {
     }
     // Open: on the way in (or let go, and in again).
     q.phase = 'approach';
-    if (!approach || !this.tips) return quiet();
-    const cue = grabCue(approach, this.app.steerBasis(), this.cue, g.limits);
+    if (!approach) return quiet();
+    const cue = grabCue(approach, this.app.steerBasis(), this.cue, g.limits, this.stop);
+    this.next = this.cue = cue;
+    if (!this.tips) return quiet();
     const progress = cue.step === 'grab' ? 0.55 : cue.step === 'close' || cue.step === 'slow' || cue.step === 'limit' ? 0.4 : 0.15;
     this.showCue(cue, { actions, progress });
   }
@@ -352,7 +370,7 @@ export class Level1Tutor {
   private showPlay(approach: Approach | null, alignment: BayAlignment | null): void {
     const s = this.app.session;
     const assembly = s.assembly!;
-    if (!this.tips || s.mission.state !== 'running' || assembly.phase === 'complete') {
+    if (s.mission.state !== 'running' || assembly.phase === 'complete') {
       this.app.hint([]);
       return this.coach.hide();
     }
@@ -361,10 +379,22 @@ export class Level1Tutor {
     const grapple = s.grapple;
     const slot = assembly.order[assembly.next];
     const label = slot.label;
+    // Tips hidden (G): still work out what's next, for the instrument, but show nothing.
+    const quiet = () => {
+      this.app.hint([]);
+      this.coach.hide();
+    };
     const plain = (title: string, body: string, keys?: string, tone?: Tone) => {
       this.cue = null;
+      this.next = { step: tone === 'good' ? 'wait' : 'info', press: '', codes: [], text: title, tone: tone ?? 'normal' };
+      if (!this.tips) return quiet();
       this.app.hint([]);
       this.coach.show({ title, body, keys, tone, frame: this.app.steer, actions, progress });
+    };
+    const cueing = (cue: Cue, extra: Pick<CoachContent, 'body' | 'live' | 'actions' | 'progress'> = {}) => {
+      this.next = this.cue = cue;
+      if (!this.tips) return quiet();
+      this.showCue(cue, extra);
     };
 
     if (assembly.phase === 'seating') return plain('Latching…', `The bay is pulling ${label} in. Hold still.`, undefined, 'good');
@@ -374,10 +404,10 @@ export class Level1Tutor {
       if (!this.lifted && (lifted >= LIFT - 0.005 || alignment.distance < 0.35)) this.lifted = true;
       if (!this.lifted) {
         const why = `Got ${label}. Lift it clear before turning it: it’s 60 cm wide.`;
-        return this.showCue(liftCue(this.app.steer, lifted, LIFT), { body: this.app.steer === 'tool' ? `${why} Steering by the view, E lifts straight up.` : why, actions, progress });
+        return cueing(liftCue(this.app.steer, lifted, LIFT), { body: this.app.steer === 'tool' ? `${why} Steering by the view, E lifts straight up.` : why, actions, progress });
       }
-      const cue = bayCue(alignment, this.app.steerBasis(), this.cue, assembly.config.latch);
-      if (cue) return this.showCue(cue, { actions, progress });
+      const cue = bayCue(alignment, this.app.steerBasis(), this.cue, assembly.config.latch, this.stop);
+      if (cue) return cueing(cue, { actions, progress });
       return plain(`Carry ${label} to ${slot.bay}`, 'Turn it to match the glowing ghost, then bring it round slowly.', 'U O · W A S D · Q E');
     }
     // Just put a panel in: back the jaws off its pin first.
@@ -386,11 +416,11 @@ export class Level1Tutor {
       if (vnorm(vsub(toolPose(s).pos, pin)) < 0.1) {
         const done = assembly.order[assembly.next - 1];
         const cue = backOffCue(this.app.steerBasis(), s.target.quat);
-        return this.showCue(cue, { body: `${capitalize(done.label)} is in! Back off its pin, then go for ${label}.`, actions, progress });
+        return cueing(cue, { body: `${capitalize(done.label)} is in! Back off its pin, then go for ${label}.`, actions, progress });
       }
       this.releasedPin = -1;
     }
     if (!approach) return plain(`Fly to ${label}’s pin`, 'Stop about 25 cm out along it. The line from the tool points at it.', 'W A S D · Q E');
-    this.showCue(grabCue(approach, this.app.steerBasis(), this.cue, grapple.limits), { actions, progress });
+    cueing(grabCue(approach, this.app.steerBasis(), this.cue, grapple.limits, this.stop), { actions, progress });
   }
 }
