@@ -126,13 +126,22 @@ export class TumblerGuide {
       return { step: 'info', press: 'H', codes: ['KeyH'], text: 'wheel hold on', detail: 'Nothing is holding the spacecraft steady. With the wheel hold on, the reaction wheels take up the spin.', tone: 'warn' };
     }
     if (!s.rcs.enabled && (fill > 0.9 || s.mission.tumbling)) {
-      return { step: 'info', press: 'R', codes: ['KeyR'], text: 'thrusters on', detail: 'The wheels can’t take up any more. The thrusters can, for a little fuel.', tone: 'warn' };
+      const why = fill > 0.9 ? 'The wheels are nearly full and can’t take up much more. The thrusters can' : 'The spacecraft is tumbling. The thrusters stop it faster than the wheels';
+      return { step: 'info', press: 'R', codes: ['KeyR'], text: 'thrusters on', detail: `${why}, for a little fuel.`, tone: 'warn' };
     }
     const limit = t.rules.restRateDeg;
     if (t.steady > 0) {
       return { step: 'wait', press: '', codes: [], text: `Holding steady: ${t.steady.toFixed(1)} of ${t.rules.holdTime} s`, detail: `Both under ${limit}°/s. Keep still.`, tone: 'good' };
     }
-    return { step: 'wait', press: '', codes: [], text: 'Bringing both to rest', detail: `Got it! The wheels are taking up its spin. Both need to stay under ${limit}°/s for ${t.rules.holdTime} s.`, tone: 'good' };
+    const kg = Math.round(s.model.body_mass[t.body]);
+    return {
+      step: 'wait',
+      press: '',
+      codes: [],
+      text: 'Bringing both to rest',
+      detail: `Got it! At ${kg} kg it carries a lot of spin, and the wheels are soaking it up. Both need to stay under ${limit}°/s for ${t.rules.holdTime} s.`,
+      tone: 'good',
+    };
   }
 
   /** Both spacecraft's spin and the wheels, live. */

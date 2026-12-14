@@ -111,7 +111,7 @@ const helpFor = (tumbling: boolean): Section[] => [
         keys: [
           ['Match', `Y, within ${MATCH.range * 100} cm of the pin: the tool moves with it. Tracking isn’t a grab`],
           ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s against it`],
-          ['Win', 'hold on until both spacecraft turn under 0.5°/s, for 5 s'],
+          ['Win', 'hold on until both spacecraft turn under 0.5°/s for 5 s: the wheels (H) take up its spin'],
           ['Fail', 'hit anything faster than 5 cm/s'],
           ['Score', 'quicker, steadier, less energy and fuel'],
         ] as [string, string][],

@@ -334,6 +334,11 @@ describe('Mission 3: caught by following the guide', () => {
       expect(ms.hardestContact).toBe(0);
       expect(st.captureSpeed!).toBeLessThan(DEFAULT_GRAPPLE.seatTolerance + 0.03);
       expect(st.stabilizeTime!).toBeGreaterThanOrEqual(0);
+      if (deg !== 0) {
+        // Heavy, so its spin is real work: the wheels take up half their capacity, and the pair takes seconds to come to rest.
+        expect(ms.peakWheel).toBeGreaterThan(0.4);
+        expect(st.stabilizeTime!).toBeGreaterThan(3);
+      }
       expect(t.satelliteRate() * DEG).toBeLessThan(0.5);
       expect(t.servicerRate() * DEG).toBeLessThan(0.5);
       expect(drift).toBeLessThan(0.01);
@@ -520,6 +525,36 @@ describe('Mission 3: slip, release, retry, rest', () => {
     steps(0.004);
     if (LOG) console.log(`again: ${seq(f)}`);
     expect(f.latchedAt).toBeGreaterThan(0);
+    expect(t.complete).toBe(true);
+    expect(s.mission.state).toBe('complete');
+  }, 300_000);
+
+  it('held with the wheels idle, the pair just turns together: the clock never starts until the wheel hold is on', () => {
+    start();
+    const p = new Player();
+    followGuide(p, () => t.attached);
+    // The hold switched off as it's caught: nothing takes up the satellite's spin, so the arm shares it with the bus.
+    s.attitude.enabled = false;
+    let clock = 0;
+    steps(20, () => (clock = Math.max(clock, t.steady)));
+    refreshKinematics(mj, model, data);
+    // Each spacecraft's spin, world frame (a free joint's is in its own frame).
+    const spin = (body: number, dof: number): V3 => qrotate(readQuat(data.xquat, 4 * body), Array.from(data.qvel.slice(dof + 3, dof + 6)) as V3);
+    const relative = vnorm(vsub(spin(t.body, satDof()), spin(s.servicer.bus, s.servicer.busDof))) * DEG;
+    if (LOG) console.log(`hold off: satellite ${(t.satelliteRate() * DEG).toFixed(2)}°/s, bus ${(t.servicerRate() * DEG).toFixed(2)}°/s, against each other ${relative.toFixed(3)}°/s`);
+    expect(t.satelliteRate() * DEG).toBeGreaterThan(0.5);
+    expect(t.servicerRate() * DEG).toBeGreaterThan(0.5);
+    expect(relative).toBeLessThan(0.1);
+    expect(clock).toBe(0);
+    expect(t.complete).toBe(false);
+    // The guide asks for the wheel hold first. By now the bus has turned past 10°, which counts as tumbling, so
+    // it offers the thrusters next; with both on, the pair comes to rest and the clock runs.
+    const f = followGuide(p, () => t.complete, 120);
+    steps(0.004);
+    if (LOG) console.log(`then: ${seq(f)}`);
+    expect(f.cues[0]?.press).toBe('H');
+    expect(f.cues[1]?.press).toBe('R');
+    expect(s.attitude.enabled).toBe(true);
     expect(t.complete).toBe(true);
     expect(s.mission.state).toBe('complete');
   }, 300_000);
