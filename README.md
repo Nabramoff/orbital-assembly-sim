@@ -26,7 +26,7 @@ Then open http://localhost:5173 for the landing page, or go straight in with htt
 
 The tool target is a translucent tube showing where the jaws should go, with a ring at its front where a pin's ball has to be for a grab. The arm steers the real jaws onto it at its own pace. While the training or a tip is taking you to a pin, the target flashes gold and a ripple spreads from the ring, to show where the pin goes. Move the target with the keys, or drag its arrows (to move) and rings (to turn). Line the tool up on a pin and grab. Press **?** in the app for the full list, or **M** for the menu.
 
-The same keys are drawn on screen. They light up while held, or while the training's autopilot would be holding them, and they're buttons too, for a mouse or a finger.
+The same keys are drawn on screen. They light up while held, or while the training's autopilot would be holding them; the ones the coach asks for, or the training's step uses, glow. They're buttons too, for a mouse or a finger.
 
 | Key | What it does |
 | --- | --- |
@@ -62,15 +62,15 @@ The Arm panel gives the distance and angle to the nearest pin, and while a panel
 
 ## Training
 
-The autopilot flies, and the coach card at the top tells each step, with the keys it's pressing lit on the on-screen keyboard. Each step lasts at least as long as its words take to read, and **Speed** runs it at 2× or 4×. **Take over**, a move key or a drag of the target hands you the arm at any point.
+The autopilot flies, and the coach card at the top tells each step. The keys for the step glow on the on-screen keyboard, and the ones it's pressing light up. Until the jaws are nearly at a pin, a tag names the target it's steering, and the target flashes. Each step lasts at least as long as its words take to read, and **Speed** runs it at 2× or 4×. **Take over**, a move key or a drag of the target hands you the arm at any point.
 
-1. **The physics.** The wheel hold goes off, and lifting the arm tips the spacecraft about 19° the other way. The hold goes back on and the wheels turn it home; lowering the arm again tips it under 2°. Then a thruster valve sticks open for 2.5 s, with three and a half times the torque the wheels have, and the spacecraft tumbles. **R** switches on the thrusters, and they stop it.
+1. **The physics.** The wheel hold goes off, and lifting the arm (the target first, up and back, the arm following it) tips the spacecraft about 19° the other way. The hold goes back on and the wheels turn it home; lowering the arm again tips it under 2°. Then a thruster valve sticks open for 2.5 s, with three and a half times the torque the wheels have, and the spacecraft tumbles. **R** switches on the thrusters, and they stop it.
 
    Meanwhile a Momentum panel, under Attitude, keeps count: the arm, the spacecraft and the wheels trade angular momentum, the total doesn't change, and the thrusters add to it from outside, by exactly what they push (see [Why the bus moves](#how-the-physics-works)). Narrow screens, under 720 px, hide the panels while the coach card is up.
-2. **Panel 1.** The autopilot fits it in 14 steps, from moving over its pin to bringing the arm home. Each says which keys do it, and why it's done that way.
+2. **Panel 1.** The autopilot fits it in 12 steps, from moving over its pin to bringing the arm home. Each says which keys do it, and why it's done that way. The way home, where nothing new happens, goes by at 4×, unless you slow it with **Speed**.
 3. **Your turn.** Fly panel 2 in yourself, with tips that follow what you're doing, or watch the autopilot fit that one too.
 
-It takes about three and a half minutes at 1×, and it always starts with the wheel hold on and the thrusters off. [`tests/training.test.ts`](tests/training.test.ts) flies all of it and panel 2 after, checking that the spacecraft tips, holds and recovers as the words say, and that nothing touches. The old `?mission=demo` link opens it too.
+It takes under three minutes, and it always starts with the wheel hold on and the thrusters off. [`tests/training.test.ts`](tests/training.test.ts) flies all of it and panel 2 after, checking that the spacecraft tips, holds and recovers as the words say, and that nothing touches. The old `?mission=demo` link opens it too.
 
 ## Mission 1: solar panel repair
 

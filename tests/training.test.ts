@@ -5,7 +5,7 @@ import { measureMomentum, norm, spacecraftMomentum, sub } from '../src/sim/momen
 import { Session } from '../src/sim/session';
 import { LEVEL1 } from '../src/sim/level';
 import { Autopilot, panelLegs, type Leg } from '../src/sim/autopilot';
-import { paced, trainingRun, type TrainingHooks } from '../src/tutor/training';
+import { legCodes, paced, trainingRun, type TrainingHooks } from '../src/tutor/training';
 import { vnorm } from '../src/math';
 
 let mj: Mujoco;
@@ -93,7 +93,22 @@ function fly(legs: Leg[], limit: number): { pilot: Autopilot; legs: LegReport[] 
 }
 
 describe('training', () => {
-  it('shows the physics, then fits panel 1, without touching anything', () => {
+  it('names keys that are all on screen, and brings the arm home on one card', () => {
+    const { legs } = trainingRun(s, hooks);
+    for (const leg of legs) {
+      // Every key a step names glows on screen: none dropped in reading "W A S D · Q E" or "Shift + W".
+      const named = leg.keys.split(/[\s·+]+/).filter(Boolean);
+      expect(legCodes(leg.keys), leg.caption).toHaveLength(named.length);
+    }
+    // The way home is one card over three moves, and only the first waits for its words to be read.
+    const home = legs.filter((l) => l.caption === 'Bring the arm home');
+    expect(home).toHaveLength(3);
+    expect(home[0].dwell).toBeGreaterThan(3);
+    expect(home[1].dwell ?? 0).toBe(0);
+    expect(home[2].dwell ?? 0).toBe(0);
+  });
+
+  it('shows the physics, then fits panel 1, in about three minutes, without touching anything', () => {
     s.reset();
     // The way a run can leave them (the training itself ends with the thrusters on): it sets its own.
     s.attitude.enabled = false;
@@ -105,6 +120,10 @@ describe('training', () => {
     if (LOG) console.log(`training: ${data.time.toFixed(0)} s; thrusters ${st.rcsImpulse.toFixed(1)} N·s; hardest contact ${st.hardestContact.toFixed(1)} N, fastest ${(st.fastestImpact * 100).toFixed(1)} cm/s`);
     expect(pilot.state).toBe('done');
     expect(s.assembly!.next).toBe(1);
+    // Streamlined: the whole of it, reading time included, with the way home shown at 4×.
+    const shown = legs.reduce((t, l, i) => t + l.seconds / (run.legs[i]?.fastForward ? 4 : 1), 0);
+    if (LOG) console.log(`shown in ${shown.toFixed(0)} s`);
+    expect(shown).toBeLessThan(170);
     // The physics comes first, and panel 1 straight after it.
     expect(run.legs[run.physicsSteps].caption).toMatch(/^Move over panel 1/);
     const peak = (caption: string) => legs.find((l) => l.caption === caption)!.peakDeg;
@@ -121,7 +140,9 @@ describe('training', () => {
     const lower = at('Now the wheels hold it');
     expect(lower.wheels).toBeGreaterThan(2 * lower.turning);
     // Until a thruster fires, the total stays where it started, at nothing; the stuck valve changes it.
-    for (const l of legs.slice(0, 5)) expect(l.totalPeak).toBeLessThan(1e-6);
+    const sticks = legs.findIndex((l) => l.caption === 'A thruster sticks');
+    expect(sticks).toBeGreaterThan(2);
+    for (const l of legs.slice(0, sticks)) expect(l.totalPeak).toBeLessThan(1e-6);
     expect(at('A thruster sticks').totalPeak).toBeGreaterThan(0.5);
     // The stuck valve sets it turning, and the thrusters stop it.
     expect(peak('Thrusters on')).toBeGreaterThan(5);

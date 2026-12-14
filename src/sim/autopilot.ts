@@ -30,6 +30,8 @@ export interface Leg {
   timeout?: number;
   /** The least time the leg takes (s), so there's time to read about it: once its job is done, it holds still until then. */
   dwell?: number;
+  /** Nothing new happens in it (the way home, say), so the training shows it sped up. */
+  fastForward?: boolean;
 }
 
 /** The tool target's velocity: linear in the world frame (m/s), angular about the tool's own axes (rad/s). */
@@ -257,7 +259,7 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: 'Close in slowly',
     keys: 'F · Shift + W',
-    note: 'F makes W move straight along the tool. Hold Shift to creep in, under 3 cm/s, until the ball is in the flashing ring.',
+    note: 'F makes W move straight along the tool. Hold Shift to creep in, under 3 cm/s, until the ball is in the target’s flashing ring.',
     goal: () => {
       if (closing < 0) closing = session.data.time;
       standoff = Math.max(0, LINE_UP - CLOSING_SPEED * (session.data.time - closing));
@@ -322,17 +324,17 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
     note: 'The bay holds the panel now, and the jaws let go. Back straight off along the tool.',
     goal: from((start) => vscale(qrotate(start.quat, [0, 0, 1]), -0.12)),
   });
-  legs.push({ caption: `Back away from ${slot.bay}`, keys: 'W A S D', note: 'Clear the panel before swinging anywhere.', goal: from(() => vscale(qrotate(sitePose(session, slot.baySite).quat, [0, 1, 0]), 0.3)) });
 
-  // Up clear of the top deck, then home.
+  // Home, told on one card and shown fast: away from the bay, up clear of the top deck, then the ready pose.
   const home = session.home;
-  legs.push({ caption: 'Raise the arm clear', keys: 'E', note: 'Over the top, not through the corner.', goal: from((start) => [0, 0, Math.max(0, home.pos[2] + 0.3 - start.pos[2])]) });
-  legs.push({
+  const homeward = {
     caption: 'Bring the arm home',
     keys: 'W A S D · Q E · U O',
-    note: 'Every job starts from the ready pose.',
-    goal: () => home,
-    settle: true,
-  });
+    note: 'Away from the bay, up over the top deck, and back to the ready pose, where every job starts.',
+    fastForward: true,
+  };
+  legs.push({ ...homeward, goal: from(() => vscale(qrotate(sitePose(session, slot.baySite).quat, [0, 1, 0]), 0.3)) });
+  legs.push({ ...homeward, goal: from((start) => [0, 0, Math.max(0, home.pos[2] + 0.3 - start.pos[2])]) });
+  legs.push({ ...homeward, goal: () => home, settle: true });
   return legs;
 }

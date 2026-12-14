@@ -9,7 +9,7 @@ import { jogFor, steerBasis, type SteerBasis, type SteerFrame } from '../src/con
 import { axesFor } from '../src/ui/teleop';
 import { bayCue, grabCue, type Cue } from '../src/tutor/guidance';
 import { FOLD, instrumentView, refusal, ScopeFold } from '../src/ui/instrument';
-import { QUICK_CAPTURE_START } from '../src/tutor/quickCaptureStart';
+import { NEAR_PIN_START } from './nearPin';
 import { vdot, vnorm, vscale, vsub, type V3 } from '../src/math';
 
 /**
@@ -69,9 +69,9 @@ function steps(seconds: number): void {
   for (let i = 0; i < Math.round(seconds * 1000); i++) s.step();
 }
 
-/** The Quick Capture's start (25 cm out along panel 1's pin, the pin 6.5 cm to the left); `right` seconds of Shift + D add to the miss. */
+/** Just off panel 1's pin (25 cm out along it, the pin 6.5 cm to the left); `right` seconds of Shift + D add to the miss. */
 function startQuick(right = 0): Player {
-  s.reset(QUICK_CAPTURE_START);
+  s.reset(NEAR_PIN_START);
   const player = new Player();
   if (right > 0) {
     player.press(['ShiftLeft', 'KeyD']);
@@ -453,7 +453,7 @@ describe('approach instrument: frame rate', () => {
       s.setOrbit(true);
       s.rcs.enabled = true;
       s.attitude.enabled = false;
-      s.reset(QUICK_CAPTURE_START);
+      s.reset(NEAR_PIN_START);
       // A spin the wheels aren't holding: the thrusters take it.
       data.qvel[s.servicer.busDof + 5] += 0.04;
       const player = new Player();

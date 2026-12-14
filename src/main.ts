@@ -38,7 +38,7 @@ import { Landing } from './ui/landing';
 import { EndCard, type EndCardContent } from './ui/endCard';
 import { ScreenLabels } from './ui/labels';
 import { Callout, Help, Panel, Toast, fixed, sci, type Tone } from './ui/panels';
-import { Level1Tutor, type Level1App, type QuickCaptureResult } from './tutor/level1';
+import { Level1Tutor, type Level1App } from './tutor/level1';
 import { TumblerGuide, type TumblerApp } from './tutor/tumbler';
 
 /** What the URL asks for: `?mission=training`, `solar` or `tumbler`. With nothing, the landing page opens over Mission 1. */
@@ -386,12 +386,6 @@ async function main(): Promise<void> {
     steerBasis: () => currentBasis(),
     setFrame: (frame) => setSteer(frame),
     hint: (codes) => keycaps.setHint(codes),
-    quickCaptureDone: (result) => showQuickEnd(result),
-    get endCardOpen() {
-      return endCard.open;
-    },
-    watchDemo: () => watchDemo(),
-    retryCapture: () => retryCapture(),
     setHold: (on) => setHold(on),
     setRcs: (on) => setRcs(on),
     flash: (code) => keycaps.flash(code, 900),
@@ -477,7 +471,7 @@ async function main(): Promise<void> {
 
   /** Back to the start: the sim, the readouts, and the guide. */
   const restart = () => {
-    session.reset(tutor?.startState());
+    session.reset();
     reference = measureMomentum(mj, model, data);
     const b = servicer.bus;
     busGhost.position.set(...readV3(data.xpos, 3 * b));
@@ -651,64 +645,13 @@ async function main(): Promise<void> {
     leaveAttract();
     const training = m.id === 'training';
     mission.mode = training ? 'sandbox' : 'mission';
-    // The training starts with the Quick Capture; the mission is the player's from the start.
-    if (tutor) tutor.mode = training ? 'quick' : 'solo';
-    // Every start is the same, wheel hold on and thrusters off, whatever the last run left (the demo ends with them on).
-    setHold(true);
-    setRcs(false);
-    setSteer(training ? 'tool' : 'view');
-    // The Quick Capture is flown on the tool camera.
-    if (training && cams === 'off') setCams('boresight');
-    restart();
-  };
-  /** The training's full demonstration, from the beginning: the autopilot flies, captioned. */
-  const watchDemo = () => {
-    if (!tutor) return;
-    tutor.mode = 'demo';
-    mission.mode = 'sandbox';
+    // In the training the autopilot shows how first; the mission is the player's from the start.
+    if (tutor) tutor.mode = training ? 'training' : 'solo';
+    // Every start is the same, wheel hold on and thrusters off, whatever the last run left (the training ends with them on).
     setHold(true);
     setRcs(false);
     setSteer('view');
     restart();
-  };
-  /** Back to the Quick Capture's starting moment: no lecture, straight to flying. */
-  const retryCapture = () => {
-    if (!tutor) return;
-    tutor.mode = 'quick';
-    mission.mode = 'sandbox';
-    setHold(true);
-    setRcs(false);
-    if (cams === 'off') setCams('boresight');
-    restart();
-  };
-  /** The Quick Capture is done: how it went, and on to the repair (unscored, from here), again, or the demo. */
-  const showQuickEnd = (r: QuickCaptureResult) => {
-    endCard.show({
-      title: 'Captured!',
-      tone: 'good',
-      summary: 'You caught panel 1 by its pin and lifted it clear.',
-      score: null,
-      note: 'Practice isn’t scored.',
-      noteTone: 'muted',
-      rows: [
-        ['Time to capture', `${fixed(r.captureTime, 1)} s`],
-        ['Grab speed', `${fixed(r.grabSpeed * 100, 1)} cm/s, under ${CAPTURE_ENVELOPE.speed * 100} allowed`],
-        ['Spacecraft tipped', `${fixed(r.liftPeakDeg, 2)}° as you lifted`],
-        ['Wheels', `${Math.round(r.liftPeakWheel * 100)}% of their top speed`],
-      ],
-      actions: [
-        {
-          label: 'Continue to repair',
-          primary: true,
-          onClick: () => {
-            endCard.hide();
-            tutor?.continueRepair();
-          },
-        },
-        { label: 'Retry capture', onClick: () => retryCapture() },
-        { label: 'Watch full demo', onClick: () => watchDemo() },
-      ],
-    });
   };
   /** The run on now is the training. */
   const inTraining = () => current?.id === 'training';
@@ -781,7 +724,7 @@ async function main(): Promise<void> {
         training && complete
           ? [
               { label: 'Start Mission 1', primary: true, onClick: () => startLevel?.(missionById('solar')!) },
-              { label: 'Train again', onClick: () => retryCapture() },
+              { label: 'Train again', onClick: () => restart() },
               { label: 'Menu', onClick: () => openMenu() },
             ]
           : [
@@ -885,7 +828,7 @@ async function main(): Promise<void> {
     if (grapple.state !== lastGrip) {
       if (grapple.state === 'latched' && lastGrip === 'drawing') {
         if (tumbler) toast.say('Got it! Now bring both spacecraft to rest.', 'good', 5000);
-        else if (assembly && !tutor?.quick && tutor?.stage !== 'watch') toast.say(`Got ${theTarget(grapple.active)}.`, 'good');
+        else if (assembly && tutor?.stage !== 'watch') toast.say(`Got ${theTarget(grapple.active)}.`, 'good');
       } else if (tumbler && grapple.state === 'open' && lastGrip === 'latched') toast.say('Let go of the satellite.', 'warn');
       lastGrip = grapple.state;
     }
@@ -1107,6 +1050,9 @@ async function main(): Promise<void> {
         labels.show(o.label, capitalize(o.label), pin, k === assembly.next ? 'warn' : 'normal');
       });
       if (points && assembly.phase === 'assembling') labels.show('bay', capitalize(assembly.order[assembly.next].bay), points.bay, 'warn');
+      // While the autopilot flies, name what it's steering: the target, which the arm follows.
+      const nearPin = !!lastLook.approach && lastLook.approach.distance < 0.15;
+      if (tutor?.stage === 'watch' && grapple.state === 'open' && !nearPin) labels.show('target', 'Target', session.target.pos, 'warn');
     } else if (tumbler && grapple.state === 'open' && !runOver()) {
       labels.show('satellite', 'Satellite', readV3(data.site_xpos, 3 * grapple.targets[tumbler.target].fixture), 'warn');
     }

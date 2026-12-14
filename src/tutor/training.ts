@@ -23,20 +23,37 @@ export function readingTime(leg: Leg): number {
   return 1 + words / 3.5;
 }
 
+/** The key codes a leg's keys name: "W A S D · Q E", "Shift + W", "Space", "H · E". */
+export function legCodes(keys: string): string[] {
+  return keys
+    .split(/[\s·+]+/)
+    .filter(Boolean)
+    .map((k) => (k === 'Shift' ? 'ShiftLeft' : k === 'Space' ? 'Space' : /^[A-Z]$/.test(k) ? `Key${k}` : ''))
+    .filter(Boolean);
+}
+
 /** The training's legs, and how many of them, from the start, show the physics (the rest fit panel 1). */
 export interface TrainingRun {
   legs: Leg[];
   physicsSteps: number;
 }
 
-/** Each leg lasts at least as long as its words take to read. */
-export const paced = (legs: Leg[]): Leg[] => legs.map((leg) => ({ ...leg, dwell: Math.max(leg.dwell ?? 0, readingTime(leg)) }));
+/**
+ * Each leg lasts at least as long as its words take to read. A leg that carries on with the same
+ * words as the one before (one card over several moves) needs no extra time: they're already up.
+ */
+export const paced = (legs: Leg[]): Leg[] =>
+  legs.map((leg, i) => {
+    const before = legs[i - 1];
+    const same = !!before && before.caption === leg.caption && before.note === leg.note;
+    return same ? leg : { ...leg, dwell: Math.max(leg.dwell ?? 0, readingTime(leg)) };
+  });
 
 /**
- * The training, flown by the autopilot and told in the coach card. First the physics: with the
- * wheel hold off, lifting the arm tips the spacecraft; with it on, the wheels turn it back and soak
- * up the next move; a thruster valve sticks open, and the thrusters stop the spin. Then panel 1,
- * fitted step by step. Build it after a reset: it starts from the arm's home pose.
+ * The training, flown by the autopilot and told in the coach card, the keys it uses lit on screen.
+ * First the physics: with the wheel hold off, lifting the arm tips the spacecraft; with it on, the
+ * wheels turn it back and soak up the next move; a thruster valve sticks open, and the thrusters stop
+ * the spin. Then panel 1, fitted step by step. Build it after a reset: it starts from the arm's home pose.
  */
 export function trainingRun(session: Session, hooks: TrainingHooks): TrainingRun {
   const s = session;
@@ -49,7 +66,7 @@ export function trainingRun(session: Session, hooks: TrainingHooks): TrainingRun
     {
       caption: 'Welcome to training',
       keys: '',
-      note: 'This spacecraft has lost its solar panels, and two new ones drift alongside. Watch the autopilot fit one, step by step. The keys light up as it uses them.',
+      note: 'Watch the autopilot fit a new solar panel, one step at a time. The keys it uses light up below.',
       // The usual switches, whatever the last run left on: thrusters would stop the tipping it's about to show.
       enter: () => {
         hooks.setHold(true);
@@ -58,37 +75,32 @@ export function trainingRun(session: Session, hooks: TrainingHooks): TrainingRun
       done: () => true,
     },
     {
-      caption: 'Wheel hold off',
-      keys: 'H',
-      note: 'Three reaction wheels inside keep the spacecraft pointing one way. H switches them off, to show what they do.',
+      caption: 'Every push pushes back',
+      keys: 'H · W E',
+      note: 'H switches off the wheel hold. W and E move the target, the flashing tube, up and back, and the arm follows it. With nothing to push against, the spacecraft tips the other way.',
       enter: () => {
         hooks.setHold(false);
         hooks.flash('KeyH');
       },
-      done: () => true,
-    },
-    {
-      caption: 'Every push pushes back',
-      keys: 'E',
-      note: 'With nothing to push against, the arm pushes the spacecraft instead. Lift the arm, and the spacecraft tips the other way, with just as much momentum as the arm.',
       goal: () => raised,
       speed: 0.08,
     },
     {
       caption: 'Wheel hold on',
       keys: 'H',
-      note: 'The wheels spin up and turn the spacecraft back. The arm, the spacecraft and the wheels trade momentum, but the total never changes.',
+      note: 'The reaction wheels spin up and turn the spacecraft back. The arm, the spacecraft and the wheels trade momentum, but the total never changes.',
       enter: () => {
         hooks.setHold(true);
         hooks.flash('KeyH');
       },
-      done: () => attitudeDeg() < 0.5,
+      // Most of the way is enough to see it: the next move waits for the last half degree.
+      done: () => attitudeDeg() < 1,
       timeout: 60,
     },
     {
       caption: 'Now the wheels hold it',
       keys: 'Q',
-      note: 'Bring the arm back down, and the wheels soak up the push: the spacecraft hardly moves.',
+      note: 'Q brings the arm back down. This time the wheels soak up the push, and the spacecraft hardly moves.',
       goal: () => home,
       speed: 0.05,
       settle: true,
@@ -103,7 +115,7 @@ export function trainingRun(session: Session, hooks: TrainingHooks): TrainingRun
         fired = -1;
       },
       act: () => {
-        if (fired >= 0 || s.data.time - started < 2) return;
+        if (fired >= 0 || s.data.time - started < 1.5) return;
         fired = s.data.time;
         s.rcs.misfire(MISFIRE, MISFIRE_SECONDS, fired);
       },
@@ -112,7 +124,7 @@ export function trainingRun(session: Session, hooks: TrainingHooks): TrainingRun
     {
       caption: 'Thrusters on',
       keys: 'R',
-      note: 'It’s turning faster than the wheels can stop. R switches on the thrusters. They fire in pairs that twist without pushing, and stop the spin, but they burn fuel. Unlike the wheels, they push from outside: the total changes, by just what they add.',
+      note: 'It’s turning faster than the wheels can stop. R switches on the thrusters: they stop the spin, but they burn fuel, and they add momentum from outside.',
       enter: () => {
         hooks.setRcs(true);
         hooks.flash('KeyR');
