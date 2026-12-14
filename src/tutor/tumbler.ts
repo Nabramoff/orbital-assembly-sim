@@ -35,10 +35,10 @@ export function matchCue(a: Approach, m: MatchRotation, rateLimit: number, basis
   const pinSpeed = vnorm(a.pinVelocity);
   if (m.engaged && m.state === 'limit') {
     const why = m.limit === 'reach' ? 'the edge of its reach' : m.limit === 'speed' ? 'as fast as it may move' : 'a joint limit';
-    return { step: 'match', press: 'Y', codes: ['KeyY'], text: 'stop matching: the arm is at a limit', detail: `The arm is at ${why} and can’t stay with the pin there. Steer back toward the pin, or press Y and line up again.`, tone: 'warn' };
+    return { step: 'match', press: 'Y', codes: ['KeyY'], text: 'stop matching: the arm is at a limit', detail: `The arm is at ${why} and can’t stay with the handle there. Steer back toward the handle, or press Y and line up again.`, tone: 'warn' };
   }
   if (m.engaged && m.state === 'acquiring' && !m.settled) {
-    return { step: 'wait', press: '', codes: [], text: 'Matching… hold still', detail: 'The tool is picking up the pin’s motion.', tone: 'good' };
+    return { step: 'wait', press: '', codes: [], text: 'Matching… hold still', detail: 'The tool is picking up the handle’s motion.', tone: 'good' };
   }
   if (m.engaged || a.distance > MATCH.range) return null;
   const moving = pinDeg > MOVING.spinDeg || pinSpeed > MOVING.speed;
@@ -50,7 +50,7 @@ export function matchCue(a: Approach, m: MatchRotation, rateLimit: number, basis
     press: 'Y',
     codes: ['KeyY'],
     text: 'match its rotation',
-    detail: `The pin turns ${pinDeg.toFixed(1)}°/s and moves ${(pinSpeed * 100).toFixed(1)} cm/s. Y keeps the tool moving with it, so it holds still in the tool camera; you still line up, close in and grab.${manual}`,
+    detail: `The handle turns ${pinDeg.toFixed(1)}°/s and moves ${(pinSpeed * 100).toFixed(1)} cm/s. Y keeps the tool moving with it, so it holds still in the tool camera; you still line up, close in and grab.${manual}`,
     tone: 'normal',
   };
 }
@@ -100,19 +100,19 @@ export class TumblerGuide {
     const progress = t.attached ? 0.75 + 0.25 * Math.min(1, t.steady / t.rules.holdTime) : g.state === 'drawing' ? 0.6 : 0.2;
     const actions: CoachAction[] = [{ label: 'Hide tips', onClick: () => (this.tips = false) }];
     if (g.state === 'drawing') {
-      return this.show({ step: 'wait', press: '', codes: [], text: 'Grabbing… hold still', tone: 'good' }, { body: 'The jaws are drawing the pin in, following it as it turns.', actions, progress });
+      return this.show({ step: 'wait', press: '', codes: [], text: 'Grabbing… hold still', tone: 'good' }, { body: 'The claw is drawing the handle in, following it as it turns.', actions, progress });
     }
     if (t.attached) return this.show(this.steadyCue(), { live: this.live(), actions, progress });
 
     const a = look.approach;
-    if (!a) return this.show({ step: 'info', press: '', codes: [], text: 'Fly to the satellite’s pin', tone: 'normal' }, { body: 'The line from the tool points at it.', actions, progress });
+    if (!a) return this.show({ step: 'info', press: '', codes: [], text: 'Fly to the satellite’s handle', tone: 'normal' }, { body: 'The line from the tool points at it.', actions, progress });
     const basic = grabCue(a, this.app.steerBasis(), this.cue, g.limits, this.stop);
     const m = s.match!;
     const cue = (!a.ready && matchCue(a, m, g.limits.rateDeg, basic)) || basic;
     let body: string | undefined;
     if (cue.step === 'reach' && !m.engaged) {
       const deg = (vnorm(a.pinSpin) * DEG).toFixed(0);
-      body = `The satellite turns ${deg}°/s, so its pin goes round. Head for ${LINE_UP * 100} cm out along the pin, then press Y to match its rotation.`;
+      body = `The satellite turns ${deg}°/s, so its handle goes round. Head for ${LINE_UP * 100} cm out from the handle, then press Y to match its rotation.`;
     }
     this.show(cue, { body, actions, progress });
   }

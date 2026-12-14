@@ -281,7 +281,7 @@ export class Level1Tutor {
     };
 
     if (assembly.phase === 'seating') return plain('Latching…', `The bay is pulling ${label} in. Hold still.`, undefined, 'good');
-    if (grapple.state === 'drawing') return plain('Grabbing…', 'The jaws are closing on the pin. Hold still.', undefined, 'good');
+    if (grapple.state === 'drawing') return plain('Grabbing…', 'The claw is closing on the handle. Hold still.', undefined, 'good');
     if (assembly.holdingNext() && alignment) {
       const lifted = toolPose(s).pos[2] - this.liftFrom;
       if (!this.lifted && (lifted >= LIFT - 0.005 || alignment.distance < 0.35)) this.lifted = true;
@@ -293,17 +293,17 @@ export class Level1Tutor {
       if (cue) return cueing(cue, { actions, progress });
       return plain(`Carry ${label} to ${slot.bay}`, 'Turn it to match the glowing ghost, then bring it round slowly.', 'U O · W A S D · Q E');
     }
-    // Just put a panel in: back the jaws off its pin first.
+    // Just put a panel in: back the claw off its handle first.
     if (this.releasedPin >= 0 && s.data.time - this.latchedAt < 30) {
       const pin = s.grapple.sitePose(s.data, this.releasedPin).pos;
       if (vnorm(vsub(toolPose(s).pos, pin)) < 0.1) {
         const done = assembly.order[assembly.next - 1];
         const cue = backOffCue(this.app.steerBasis(), s.target.quat);
-        return cueing(cue, { body: `${capitalize(done.label)} is in! Back off its pin, then go for ${label}.`, actions, progress });
+        return cueing(cue, { body: `${capitalize(done.label)} is in! Back off its handle, then go for ${label}.`, actions, progress });
       }
       this.releasedPin = -1;
     }
-    if (!approach) return plain(`Fly to ${label}’s pin`, 'Stop about 25 cm out along it. The line from the tool points at it.', 'W A S D · Q E');
+    if (!approach) return plain(`Fly to ${label}’s handle`, 'Stop about 25 cm out from it. The line from the tool points at it.', 'W A S D · Q E');
     cueing(grabCue(approach, this.app.steerBasis(), this.cue, grapple.limits, this.stop), { actions, progress });
   }
 }

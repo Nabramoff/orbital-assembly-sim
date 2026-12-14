@@ -7,7 +7,7 @@ import { mat3ToQuat, qangle, qconj, qlog, qmul, qrotate, qslerp, readV3, vadd, v
  * the way a held key would; the arm follows the target as it does for the player.
  */
 export interface Leg {
-  /** What's happening, in the player's terms ("Turn the tool to line up with the pin"). */
+  /** What's happening, in the player's terms ("Turn the tool to line up with the handle"). */
   caption: string;
   /** The controls a person would use for it, as a hint ("W A S D · Q E"). */
   keys: string;
@@ -232,16 +232,16 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
     legs.push({ caption: `Swing the arm round toward ${label}`, keys: 'W A S D · Q E', note: 'Around the spacecraft, not through it.', goal: () => ({ pos: via, quat: session.target.quat }) });
   }
   legs.push({
-    caption: `Move over ${label}’s pin`,
+    caption: `Move over ${label}’s handle`,
     keys: 'W A S D · Q E',
-    note: 'W A S D and Q E move the target, and the arm follows it. Move first, turn later: stop 25 cm above the pin.',
+    note: 'W A S D and Q E move the target, and the arm follows it. Move first, turn later: stop 25 cm above the handle.',
     goal: () => ({ pos: onPin(LINE_UP)().pos, quat: session.target.quat }),
     done: () => vnorm(vsub(toolPose(session).pos, onPin(LINE_UP)().pos)) < 0.02,
   });
   legs.push({
-    caption: 'Point the tool down the pin',
+    caption: 'Point the tool at the handle',
     keys: 'I K · J L · U O',
-    note: 'I J K L and U O turn the tool. Turn until the pin sits on the crosshair in the tool camera.',
+    note: 'I J K L and U O turn the tool. Turn until the handle sits on the crosshair in the tool camera.',
     goal: onPin(LINE_UP),
     turnRate: 10 * DEG,
   });
@@ -259,7 +259,7 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: 'Close in slowly',
     keys: 'F · Shift + W',
-    note: 'F makes W move straight along the tool. Hold Shift to creep in, under 3 cm/s, until the ball is in the target’s flashing ring.',
+    note: 'F makes W move straight along the tool. Hold Shift to creep in, under 3 cm/s, until the handle’s bar is in the target’s flashing ring.',
     goal: () => {
       if (closing < 0) closing = session.data.time;
       standoff = Math.max(0, LINE_UP - CLOSING_SPEED * (session.data.time - closing));
@@ -277,7 +277,7 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
   legs.push({
     caption: 'Grab',
     keys: 'Space',
-    note: 'The crosshair turned green, so Space grabbed. The jaws swing shut on the ball and pull it in.',
+    note: 'The crosshair turned green, so Space grabbed. The claw’s fingers curl round the bar and pull it in.',
     done: held,
     timeout: 20,
   });
@@ -317,11 +317,11 @@ export function panelLegs(session: Session, k: number, route: PanelRoute = { app
     timeout: 60,
   });
 
-  // The jaws let go of the pin: off the pin along the tool's axis, then away from the side.
+  // The claw lets go of the handle: off it along the tool's axis, then away from the side.
   legs.push({
-    caption: 'Latched! Back off the pin',
+    caption: 'Latched! Back off the handle',
     keys: 'F · S',
-    note: 'The bay holds the panel now, and the jaws let go. Back straight off along the tool.',
+    note: 'The bay holds the panel now, and the claw lets go. Back straight off along the tool.',
     goal: from((start) => vscale(qrotate(start.quat, [0, 0, 1]), -0.12)),
   });
 

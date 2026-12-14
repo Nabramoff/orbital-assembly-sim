@@ -107,7 +107,7 @@ export class Toast {
 }
 
 /**
- * A big message for a moment, for news that mustn't be missed: a grab the jaws couldn't make, and
+ * A big message for a moment, for news that mustn't be missed: a grab the claw couldn't make, and
  * why. `place` keeps it beside a point on the screen. Every `show` pops it in again, so pressing
  * again shakes it again.
  */

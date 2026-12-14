@@ -7,7 +7,7 @@ import { MAIN_ONLY_LAYER, mainCameraOnly } from './view';
 
 const ACCENT = new THREE.Color(0x9fb4ff);
 const FLASH = new THREE.Color(0xffd27a);
-const RADIUS = 0.07; // the tube round where the jaws go
+const RADIUS = 0.07; // the tube round where the claw goes
 const LENGTH = 0.11; // from the wrist face to the tool point
 const PULSE = 1; // tutorial flashes a second
 
@@ -32,11 +32,11 @@ function rippleTexture(): { texture: THREE.Texture; fraction: number } {
 }
 
 /**
- * The tool target: a translucent tube drawn where the jaws should go, with handles to drag it:
+ * The tool target: a translucent tube drawn where the claw should go, with handles to drag it:
  * arrows to move it (world axes) and rings to turn it (the tool's own axes), both at once. Its
- * origin is the tool point, at the front of the tube, where a ring marks how close a pin's ball has
+ * origin is the tool point, at the front of the tube, where a ring marks how close a handle's bar has
  * to be for a grab. In the tutorial it flashes gold, and a ripple spreads from the ring each flash,
- * to show where the pin goes even from across the scene.
+ * to show where the bar goes even from across the scene.
  */
 export class TargetGhost {
   readonly object = new THREE.Group();
@@ -64,7 +64,7 @@ export class TargetGhost {
       );
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(RADIUS, RADIUS, LENGTH, 48, 1, true).rotateX(Math.PI / 2), this.fill);
     tube.position.z = -LENGTH / 2;
-    // Where the ball has to be for a grab: within the capture distance of the tool point. Ticks
+    // Where the bar has to be for a grab: within the capture distance of the tool point. Ticks
     // round the ring, and the approach axis out of it, dashed.
     const r = CAPTURE_ENVELOPE.distance;
     const ticks = new THREE.LineSegments(

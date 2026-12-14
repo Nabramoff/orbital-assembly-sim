@@ -5,12 +5,13 @@
     failed and it never stopped. The inertia is a solid box's. At 4°/s it carries about 2 N·m·s, half
     of what one reaction wheel can hold, so once it's caught the wheels have real work to do; held
     with the wheels idle, the pair would go on turning faster than the 0.5°/s that counts as at rest.
-    In its own frame: z up the spin axis, x toward the grapple pin.
-      - The grapple pin stands on the top deck 20 cm off the spin axis, pointing up (+z), the same
-        pin as the solar panels'. At 4°/s it sweeps a 20 cm circle at about 1.4 cm/s, and turns
-        about its own axis at the same 4°/s: the tool has to turn with it to grab it.
+    In its own frame: z up the spin axis, x toward the grab handle.
+      - The grab handle stands on a stalk on the top deck, its bar's middle 20 cm off the spin axis
+        and the bar lying along x: the same handle as the solar panels'. At 4°/s it sweeps a 20 cm
+        circle at about 1.4 cm/s, and turns about its own axis at the same 4°/s: the tool has to turn
+        with it to grab it.
       - The rest is set dressing: a launch-adapter ring on the bottom, a stub of a solar array that
-        never deployed, an antenna and a star tracker, kept clear of the pin's side of the deck.
+        never deployed, an antenna and a star tracker, kept clear of the handle's side of the deck.
     Its corners sweep 0.5 m from the spin axis, 15 cm clear of the servicer's front face.
     The start pose and spin live in tumbler.xml's keyframe; the pose here is the same.
   -->
@@ -24,14 +25,16 @@
     <geom class="visual" type="cylinder" fromto="0 0 -0.304 0 0 -0.34" size="0.22" material="aluminum"/>
     <!-- A folded solar array on the -y side, stowed and useless now. -->
     <geom class="visual" type="box" pos="0 -0.355 0" size="0.3 0.004 0.25" material="solar_cells"/>
-    <!-- An antenna and a star tracker on the top deck, on the far side from the pin. -->
+    <!-- An antenna and a star tracker on the top deck, on the far side from the handle. -->
     <geom class="visual" type="cylinder" fromto="-0.19 0.14 0.304 -0.19 0.14 0.35" size="0.012" material="anodized_dark"/>
     <geom class="visual" type="cylinder" fromto="-0.19 0.14 0.35 -0.19 0.14 0.36" size="0.08" material="paint_white"/>
     <geom class="visual" type="cylinder" fromto="-0.23 -0.17 0.304 -0.25 -0.19 0.37" size="0.035" material="black"/>
-    <!-- The grapple fixture: a stalk on the top deck and the panels' pin on it. -->
+    <!-- The grapple fixture: a stalk on the top deck and the panels' handle on it. -->
     <geom class="fixture_base" fromto="0.2 0 0.3 0.2 0 0.37" size="0.02" mass="0"/>
-    <geom class="grapple_pin" type="cylinder" fromto="0.2 0 0.37 0.2 0 0.46" size="0.015" mass="0"/>
-    <geom class="grapple_pin" type="sphere" pos="0.2 0 0.475" size="0.025" mass="0"/>
+    <geom class="grab_handle" fromto="0.14 0 0.37 0.26 0 0.37" size="0.007" mass="0"/>
+    <geom class="grab_handle" fromto="0.14 0 0.37 0.14 0 0.475" size="0.007" mass="0"/>
+    <geom class="grab_handle" fromto="0.26 0 0.37 0.26 0 0.475" size="0.007" mass="0"/>
+    <geom class="grab_handle" fromto="0.14 0 0.475 0.26 0 0.475" size="0.01" mass="0"/>
     <site name="satellite_grapple" pos="0.2 0 0.475" size="0.01"/>
   </body>
 </mujoco>

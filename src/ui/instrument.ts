@@ -38,7 +38,7 @@ export interface ScopePoint {
 
 export interface InstrumentView {
   title: string;
-  /** For a phone's small inset: "Pin 1", "Bay 1". */
+  /** For a phone's small inset: "Handle 1", "Bay 1". */
   short: string;
   range: string;
   frame: SteerFrame;
@@ -57,7 +57,7 @@ export interface InstrumentView {
   /** The grab or the latch has it (drawing in, or seating): the limits and the stop point no longer apply. */
   engaged: boolean;
   closing: { text: string; tone: Tone };
-  /** The strip (m): how far ahead the target is, the zone a grab or latch takes in, where the jaws meet the ball, and where it would stop. */
+  /** The strip (m): how far ahead the target is, the zone a grab or latch takes in, how near a handle may come, and where it would stop. */
   depth: { along: number; zone: number; contact: number; stop: number | null };
   stop: { text: string; tone: Tone };
   next: { press: string; text: string; tone: Tone } | null;
@@ -119,7 +119,7 @@ export function instrumentView(scope: Scope, title: string, frame: SteerFrame, n
   const restLateral = Math.hypot(st.rel[0], st.rel[1]);
   const restDistance = Math.hypot(st.rel[0], st.rel[1], st.rel[2]);
   let stop: InstrumentView['stop'];
-  if (scope.engaged) stop = { text: pin ? 'drawing the pin in' : 'the latch is seating it', tone: 'good' };
+  if (scope.engaged) stop = { text: pin ? 'drawing the handle in' : 'the latch is seating it', tone: 'good' };
   else if (!st.available) stop = { text: 'no stop estimate', tone: 'muted' };
   else if (st.travel < 0.002) stop = { text: 'stopped', tone: 'muted' };
   else if (pin ? st.rel[2] < CONTACT_ALONG && restLateral < 0.09 : st.rel[2] < 0.01 && restLateral < 0.3) stop = { text: "can't stop in time", tone: 'alarm' };
@@ -161,7 +161,7 @@ export function refusal(scope: Scope | null): [string, string] {
   const why = failed.map((c) => {
     switch (c.key) {
       case 'range':
-        return `${rangeText(c.value)} from the pin: get within ${c.limit * 100} cm.`;
+        return `${rangeText(c.value)} from the handle: get within ${c.limit * 100} cm.`;
       case 'angle':
         return `${angleText(c.value, c.limit)} off its axis: get within ${c.limit}°.`;
       case 'speed':

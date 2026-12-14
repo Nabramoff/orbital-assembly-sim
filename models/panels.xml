@@ -3,14 +3,17 @@
     Two rigid solar panels, 0.6 x 0.75 x 0.025 m, 3 kg each, floating free: replacements for the
     servicer's empty side bays. In each panel's frame: x across the panel, z up it, y out of the
     cell face (the face that looks out once installed).
-      - Taller than wide on purpose. The panels spin slowly about their pin axis (z), which is then
-        each panel's axis of least inertia, so the spin is stable and the pin keeps pointing the same
-        way. On a panel wider than tall, z would be the intermediate axis, and the same spin would
+      - Taller than wide on purpose. The panels spin slowly about their handle's axis (z), which is
+        then each panel's axis of least inertia, so the spin is stable and the handle keeps pointing
+        the same way. On a panel wider than tall, z would be the intermediate axis, and the same spin would
         start flipping the panel end over end within minutes (the Dzhanibekov, or tennis-racket,
         effect).
-      - The grapple pin stands on a stalk 10 cm off the cell face, 6 cm below the top edge, pointing
-        up (+z). The arm holds a panel from above, tool pointing down, which keeps both bays within
-        easy reach and the tool clear of the bus's side while the panel goes in.
+      - The grab handle stands on a stalk 10 cm off the cell face, 6 cm below the top edge: a loop
+        12 cm wide, its bar across the panel (along x) 4.5 cm above the edge, where the claw takes
+        hold. "panelN_grapple" is the bar's middle, z up out of the handle and x along the bar. The
+        arm holds a panel from above, tool pointing down, which keeps both bays within easy reach and
+        the tool clear of the bus's side while the panel goes in. The handle weighs what the pin and
+        ball it replaced did, 50 g, with its mass in the same places, near enough.
       - "panelN_mount" is the panel's centre, in its own axes: it has to meet its bay's site (see
         servicer.xml) for the latch to take it.
     Start poses and drift live in level1.xml's keyframe; the poses here are the same.
@@ -20,8 +23,10 @@
     <geom name="panel1" class="panel" size="0.3 0.0125 0.375" mass="2.4"/>
     <geom class="panel_cells" pos="0 0.0133 0" size="0.285 0.0008 0.36" mass="0.5"/>
     <geom class="fixture_base" fromto="0 0.0125 0.315 0 0.1 0.315" size="0.02" mass="0.05"/>
-    <geom class="grapple_pin" type="cylinder" fromto="0 0.1 0.315 0 0.1 0.405" size="0.015" mass="0.03"/>
-    <geom class="grapple_pin" type="sphere" pos="0 0.1 0.42" size="0.025" mass="0.02"/>
+    <geom class="grab_handle" fromto="-0.06 0.1 0.315 0.06 0.1 0.315" size="0.007" mass="0.006"/>
+    <geom class="grab_handle" fromto="-0.06 0.1 0.315 -0.06 0.1 0.42" size="0.007" mass="0.012"/>
+    <geom class="grab_handle" fromto="0.06 0.1 0.315 0.06 0.1 0.42" size="0.007" mass="0.012"/>
+    <geom class="grab_handle" fromto="-0.06 0.1 0.42 0.06 0.1 0.42" size="0.01" mass="0.02"/>
     <geom class="panel_plug" pos="0 -0.0145 -0.2"/>
     <site name="panel1_grapple" pos="0 0.1 0.42" size="0.01"/>
     <site name="panel1_mount" pos="0 0 0" size="0.008"/>
@@ -31,8 +36,10 @@
     <geom name="panel2" class="panel" size="0.3 0.0125 0.375" mass="2.4"/>
     <geom class="panel_cells" pos="0 0.0133 0" size="0.285 0.0008 0.36" mass="0.5"/>
     <geom class="fixture_base" fromto="0 0.0125 0.315 0 0.1 0.315" size="0.02" mass="0.05"/>
-    <geom class="grapple_pin" type="cylinder" fromto="0 0.1 0.315 0 0.1 0.405" size="0.015" mass="0.03"/>
-    <geom class="grapple_pin" type="sphere" pos="0 0.1 0.42" size="0.025" mass="0.02"/>
+    <geom class="grab_handle" fromto="-0.06 0.1 0.315 0.06 0.1 0.315" size="0.007" mass="0.006"/>
+    <geom class="grab_handle" fromto="-0.06 0.1 0.315 -0.06 0.1 0.42" size="0.007" mass="0.012"/>
+    <geom class="grab_handle" fromto="0.06 0.1 0.315 0.06 0.1 0.42" size="0.007" mass="0.012"/>
+    <geom class="grab_handle" fromto="-0.06 0.1 0.42 0.06 0.1 0.42" size="0.01" mass="0.02"/>
     <geom class="panel_plug" pos="0 -0.0145 -0.2"/>
     <site name="panel2_grapple" pos="0 0.1 0.42" size="0.01"/>
     <site name="panel2_mount" pos="0 0 0" size="0.008"/>

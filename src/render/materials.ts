@@ -21,8 +21,12 @@ export function hardwareMaterials(): Record<string, THREE.Material> {
     aluminum: standard({ color: srgb(0xb8bbc1), metalness: 1, roughness: 0.36 }),
     gold_anodized: standard({ color: srgb(0xb5893f), metalness: 0.85, roughness: 0.33 }),
     black: standard({ color: srgb(0x0d0d10), metalness: 0.1, roughness: 0.7 }),
-    // The clamshell's jaw linings and rams (src/render/clamshell.ts): a strong red, so open jaws read.
-    red_paint: standard({ color: srgb(0xc8321f), metalness: 0.15, roughness: 0.48 }),
+    // Grab handles: painted safety yellow, like the handrails on a space station.
+    handrail_yellow: standard({ color: srgb(0xf2b21b), metalness: 0.1, roughness: 0.45 }),
+    // The claw's fingertip pads (src/render/claw.ts): bright rubber, so the closing fingers show.
+    grip_pad: standard({ color: srgb(0xf0502a), metalness: 0, roughness: 0.7 }),
+    // The claw camera's lens: dark, coated glass.
+    lens_glass: standard({ color: srgb(0x1a2236), metalness: 0.9, roughness: 0.06 }),
     solar_cells: new THREE.MeshPhysicalMaterial({ map: cells, metalness: 0.25, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.06 }),
   };
 }

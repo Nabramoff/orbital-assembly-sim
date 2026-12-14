@@ -25,7 +25,7 @@ export interface Approach extends CaptureEnvelope {
   ready: boolean;
   /** Which grapple target this is (index into `Grapple.targets`). */
   target: number;
-  /** The tool point and the pin's ball, and their frames (world). The tool's z is its axis; the pin's z points out along it. */
+  /** The tool point and the middle of the handle's bar, and their frames (world). The tool's z is its axis; the pin's z points out along it. */
   toolPos: V3;
   toolQuat: Quat;
   pinPos: V3;
@@ -131,9 +131,13 @@ export function findGrappleTargets(mj: Mujoco, model: MjModel): GrappleTarget[] 
 }
 
 /**
- * The clamshell end effector. Inside the capture envelope of a target, `capture` starts drawing in:
- * the arm steers the tool to the seated pose (pin knob at the seat, axes lined up, roll kept as
- * captured), following the pin as it drifts. Once seated, that target's weld switches on at the pose
+ * The claw end effector. Inside the capture envelope of a target, `capture` starts drawing in:
+ * the arm steers the tool to the seated pose (the bar's middle at the seat, axes lined up, roll kept
+ * as captured), following the handle as it drifts.
+ *
+ * The code still calls a target's grab handle its pin, after the fixture it replaced: the pin frame
+ * is the handle's capture site, at the middle of its bar, z pointing up out of the handle and x along
+ * the bar. Once seated, that target's weld switches on at the pose
  * the bodies are actually in, so it never has to drag anything into place.
  *
  * That ordering matters. MuJoCo's weld pushes its two bodies at two slightly different points whenever

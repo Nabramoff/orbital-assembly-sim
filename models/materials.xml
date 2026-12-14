@@ -12,5 +12,6 @@
     <material name="gold_anodized" rgba="0.71 0.54 0.25 1"/>
     <material name="black" rgba="0.05 0.05 0.06 1"/>
     <material name="solar_cells" rgba="0.08 0.14 0.32 1"/>
+    <material name="handrail_yellow" rgba="0.95 0.7 0.11 1"/>
   </asset>
 </mujoco>

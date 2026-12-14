@@ -123,7 +123,7 @@ export class Landing {
     info.setAttribute('aria-label', 'How to play');
     info.append(
       el('h2', 'ld-info-title', 'How to play'),
-      el('p', 'ld-goal', 'Grab each new panel by its pin, carry it to its bay and ease it in. Hit anything faster than 5 cm/s and the run is over.'),
+      el('p', 'ld-goal', 'Grab each new panel by its handle, carry it to its bay and ease it in. Hit anything faster than 5 cm/s and the run is over.'),
     );
     this.keycaps = new KeycapBar(info, { clusters: [MOVE_CLUSTER, TURN_CLUSTER], actions: [] });
     const keys = el('dl', 'ld-keys');

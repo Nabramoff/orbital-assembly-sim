@@ -171,12 +171,12 @@ describe('approach instrument: at the pin', () => {
     expect(v.rows.every((r) => r.ok)).toBe(true);
     // And it does take.
     expect(s.grab()).toBe('drawing');
-    // While the jaws draw it in, the limits and the stop point are beside the point: no Space, no green.
+    // While the claw draws it in, the limits and the stop point are beside the point: no Space, no green.
     steps(0.3);
     const during = look().scope!;
     expect(during.engaged).toBe(true);
     const dv = instrumentView(during, 'Panel 1 pin', player.frame, null);
-    expect(dv).toMatchObject({ ready: false, engaged: true, stop: { text: 'drawing the pin in' } });
+    expect(dv).toMatchObject({ ready: false, engaged: true, stop: { text: 'drawing the handle in' } });
     expect(dv.depth.stop).toBeNull();
   }, 120_000);
 

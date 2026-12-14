@@ -21,7 +21,7 @@ import { MATCH } from './control/matchRotation';
 import { createView, mainCameraOnly } from './render/view';
 import { hardwareMaterials } from './render/materials';
 import { BodyMirror } from './render/bodies';
-import { Clamshell, jawTarget } from './render/clamshell';
+import { Claw, clawRollFor, clawTarget, LENS_Z } from './render/claw';
 import { AmbientMusic, musicPreference, saveMusicPreference } from './audio/music';
 import { boxGhost } from './render/ghost';
 import { SlotGhost, type SlotLevel } from './render/slotGhost';
@@ -77,8 +77,8 @@ const helpFor = (tumbling: boolean): Section[] => [
       ['U O', 'roll it'],
       ['Shift', 'hold to go slow'],
       ['F', 'steer along the tool, not by your view'],
-      ...(tumbling ? ([['Y', 'match a turning pin’s motion, or stop']] as [string, string][]) : []),
-      ['Space', tumbling ? 'grab the pin; holding on, let go' : 'grab the pin; carrying a panel, let go of it'],
+      ...(tumbling ? ([['Y', 'match a turning handle’s motion, or stop']] as [string, string][]) : []),
+      ['Space', tumbling ? 'grab the handle; holding on, let go' : 'grab the handle; carrying a panel, let go of it'],
       ['Mouse', 'drag the target’s arrows and rings (T hides them)'],
     ],
   },
@@ -109,8 +109,8 @@ const helpFor = (tumbling: boolean): Section[] => [
     ? {
         title: 'Mission 3',
         keys: [
-          ['Match', `Y, within ${MATCH.range * 100} cm of the pin: the tool moves with it. Tracking isn’t a grab`],
-          ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s against it`],
+          ['Match', `Y, within ${MATCH.range * 100} cm of the handle: the tool moves with it. Tracking isn’t a grab`],
+          ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the handle, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s against it`],
           ['Win', 'hold on until both spacecraft turn under 0.5°/s for 5 s: the wheels (H) take up its spin'],
           ['Fail', 'hit anything faster than 5 cm/s'],
           ['Score', 'quicker, steadier, less energy and fuel'],
@@ -119,7 +119,7 @@ const helpFor = (tumbling: boolean): Section[] => [
     : {
         title: 'Mission 1',
         keys: [
-          ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the pin, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s`],
+          ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the handle, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s`],
           ['Latch', `by itself, within ${LEVEL1.latch.distance * 100} cm and ${LEVEL1.latch.angleDeg}° of the bay, under ${LEVEL1.latch.speed * 100} cm/s and ${LEVEL1.latch.rateDeg}°/s`],
           ['Fail', 'hit anything faster than 5 cm/s'],
           ['Score', 'quicker, steadier, less energy and fuel'],
@@ -236,16 +236,23 @@ async function main(): Promise<void> {
   const bodies = new BodyMirror(mj, model, { frames: { bus: 0.9, link7: 0.22 }, materials });
   view.scene.add(bodies.root);
   for (const name of ['bus', 'link7']) bodies.group(name).children.filter((c) => c.type === 'LineSegments').forEach(mainCameraOnly);
-  // The end effector's jaws, on the last link: drawn here, held shut or open by the grapple's state.
-  const jaws = new Clamshell({ shell: materials.gold_anodized, lining: materials.red_paint, frame: materials.anodized_dark });
-  bodies.group('link7').add(jaws.object);
+  // The end effector, on the last link: drawn here, its fingers open or shut by the grapple's state.
+  const claw = new Claw({
+    palm: materials.anodized_dark,
+    finger: materials.paint_white,
+    pad: materials.grip_pad,
+    trim: materials.anodized_dark,
+    glass: materials.lens_glass,
+  });
+  bodies.group('link7').add(claw.object);
+  const link7 = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY.value, 'link7');
   bodies.showFrames = false;
   const busGhost = boxGhost(servicer.busHalfSize);
   view.scene.add(busGhost);
   mainCameraOnly(busGhost);
   let outline = true;
   const target = new TargetGhost(view.camera, view.renderer.domElement, view.scene, view.controls);
-  const boresight = new Boresight(bodies.group('link7'), readV3(model.site_pos, 3 * servicer.toolSite));
+  const boresight = new Boresight(bodies.group('link7'), readV3(model.site_pos, 3 * servicer.toolSite), LENS_Z);
   const sideCam = new SideCam();
   const insets = {
     views: document.getElementById('views')!,
@@ -332,7 +339,7 @@ async function main(): Promise<void> {
     : null;
   const armPanel = new Panel(right, 'Arm', [
     { key: 'grapple', label: 'Grip', big: true },
-    { key: 'approach', label: 'Pin' },
+    { key: 'approach', label: 'Handle' },
     ...(tumbler ? [{ key: 'match', label: 'Match' }] : []),
   ]);
   armPanel.element.classList.add('arm-panel');
@@ -372,7 +379,7 @@ async function main(): Promise<void> {
   let lastPhase: AssemblyPhase = 'assembling';
   let lastState: MissionState = 'running';
   let lastGrip: LatchState = 'open';
-  /** When a grab last came up empty (ms): the jaws snap shut on nothing, then swing open again. */
+  /** When a grab last came up empty (ms): the claw snaps shut on nothing, then opens again. */
   let missAt = -Infinity;
 
   /** The run is over (complete or failed): the arm no longer takes orders. */
@@ -499,7 +506,7 @@ async function main(): Promise<void> {
     } else if (result === 'released') toast.say('Released.');
     else if (result === 'busy') toast.say(assembly?.phase === 'seating' ? 'The bay latch has it.' : 'Still drawing in.');
     else {
-      // The jaws snap shut anyway, on nothing, and the callout says why.
+      // The claw snaps shut anyway, on nothing, and the callout says why.
       missAt = performance.now();
       // Why, from the reading the instrument shows (the state hasn't moved since it was taken).
       callout.show(...refusal(lastLook.scope));
@@ -596,9 +603,9 @@ async function main(): Promise<void> {
   const toggleMatch = () => {
     if (!session.match || runOver() || endCard.open) return;
     const result = session.toggleMatch();
-    if (result === 'on') toast.say('Matching: the tool moves with the pin. Line up, close in and grab as usual.', 'good', 5000);
+    if (result === 'on') toast.say('Matching: the tool moves with the handle. Line up, close in and grab as usual.', 'good', 5000);
     else if (result === 'off') toast.say('Match off: the arm eases to a stop.');
-    else if (result === 'far') toast.say(`Get within ${MATCH.range * 100} cm of the pin first.`, 'warn');
+    else if (result === 'far') toast.say(`Get within ${MATCH.range * 100} cm of the handle first.`, 'warn');
     else if (result === 'busy') toast.say(grapple.state === 'latched' ? 'You’re holding it: nothing to match.' : 'Still grabbing.');
     else toast.say('Nothing to match.');
     keycaps.setOn('KeyY', !!session.match.engaged);
@@ -613,7 +620,7 @@ async function main(): Promise<void> {
     { code: 'Space', label: 'Space', text: 'grab', title: 'Grab, or let go (Space)', onPress: grab },
     { code: 'ShiftLeft', label: 'Shift', text: 'slow', title: 'Hold Shift to go slow (tap here to lock it on)', onPress: toggleFine },
     { code: 'KeyF', label: 'F', text: 'tool steering', title: 'Steer along the tool instead of by your view (F)', onPress: toggleSteer },
-    ...(session.match ? [{ code: 'KeyY', label: 'Y', text: 'match spin', title: 'Match Rotation: the tool moves with a turning pin (Y)', onPress: toggleMatch }] : []),
+    ...(session.match ? [{ code: 'KeyY', label: 'Y', text: 'match spin', title: 'Match Rotation: the tool moves with a turning handle (Y)', onPress: toggleMatch }] : []),
     { code: 'KeyH', label: 'H', text: 'wheels', title: 'Wheel hold on or off (H)', onPress: toggleHold },
     { code: 'KeyR', label: 'R', text: 'thrusters', title: 'Thrusters on or off (R)', onPress: toggleRcs },
     { code: 'KeyC', label: 'C', text: 'cameras', title: 'Camera insets: both, tool camera only, none (C)', onPress: cycleCams },
@@ -674,7 +681,7 @@ async function main(): Promise<void> {
       score: complete && scored ? mission.score().toLocaleString('en-US') : null,
       rows: [
         ['Time', clock(st.time)],
-        ['Capture speed', ts.captureSpeed === null ? 'no grab' : `${fixed(ts.captureSpeed * 100, 1)} cm/s and ${fixed(ts.captureSpinDeg ?? 0, 1)}°/s against the pin`],
+        ['Capture speed', ts.captureSpeed === null ? 'no grab' : `${fixed(ts.captureSpeed * 100, 1)} cm/s and ${fixed(ts.captureSpinDeg ?? 0, 1)}°/s against the handle`],
         ['Attitude disturbance', `${fixed(st.peakAttitudeDeg, 2)}° at most`],
         ['Time to stabilize', ts.stabilizeTime === null ? '—' : `${fixed(ts.stabilizeTime, 1)} s after the latch`],
         ['Fuel', st.propellant > 0.05 ? `${fixed(st.propellant, 1)} g` : 'none'],
@@ -867,7 +874,7 @@ async function main(): Promise<void> {
         case 'grabbing':
           return ['Grabbing', 'good'];
         default:
-          return [session.match?.engaged ? 'Grab the pin' : 'Match and grab', 'normal'];
+          return [session.match?.engaged ? 'Grab the handle' : 'Match and grab', 'normal'];
       }
     }
     if (!assembly) return ['', 'normal'];
@@ -1014,7 +1021,7 @@ async function main(): Promise<void> {
     else if (grapple.state === 'drawing') armPanel.set('grapple', 'Closing', 'good');
     else armPanel.set('grapple', approach?.ready ? 'Ready' : 'Open', approach?.ready ? 'good' : 'normal');
     const held = grapple.state !== 'open' ? targetName(grapple.active) : '';
-    armPanel.setLabel('approach', held ? 'Holding' : 'Pin');
+    armPanel.setLabel('approach', held ? 'Holding' : 'Handle');
     const near = approach ? `${capitalize(targetName(approach.target))} · ${fixed(approach.distance * 100, approach.distance < 0.1 ? 1 : 0)} cm · ${fixed(approach.angleDeg, 0)}°` : '—';
     armPanel.set('approach', held ? capitalize(held) : near, approach?.ready ? 'good' : 'normal');
     if (session.match) {
@@ -1068,14 +1075,14 @@ async function main(): Promise<void> {
 
   const calloutAt = new THREE.Vector3();
   const calloutUp = new THREE.Vector3();
-  /** The callout goes just above the jaws (below, if there's no room), clear of their snap. */
+  /** The callout goes just above the claw (below, if there's no room), clear of its snap. */
   const placeCallout = () => {
     if (!callout.visible) return;
     const ceiling = top.getBoundingClientRect().bottom + 12;
     const camera = view.camera;
     const at = calloutAt.fromArray(readV3(data.site_xpos, 3 * servicer.seatSite));
-    // The open jaws reach about 10 cm from their middle: that far on screen, and a little more.
-    const up = calloutUp.set(0, 0.1, 0).applyQuaternion(camera.quaternion).add(at).project(camera);
+    // The open claw reaches about 11 cm from the seat: that far on screen, and a little more.
+    const up = calloutUp.set(0, 0.11, 0).applyQuaternion(camera.quaternion).add(at).project(camera);
     at.project(camera);
     if (at.z > 1) return callout.place(null, ceiling); // behind the camera
     const w = window.innerWidth;
@@ -1120,14 +1127,14 @@ async function main(): Promise<void> {
     sideCam.look(eyeFrom(tool, [0, 0, 1], 1.4), tool, [0, 0, 1]);
   };
 
-  /** The approach instrument: open near a pin or bay, with the coach's next step whether the card is up or not. */
+  /** The approach instrument: open near a handle or bay, with the coach's next step whether the card is up or not. */
   const updateInstrument = (look: LineUp) => {
     const sc = look.scope;
     const show = !!sc && !attract && !landing.open && !runOver();
-    // Mission 3's header also carries Match Rotation's state, so its title is just "Pin".
-    const title = !sc ? '' : sc.kind === 'pin' ? (tumbler ? 'Pin' : `${capitalize(targetName(sc.index))} pin`) : capitalize(assembly?.order[sc.index]?.bay ?? 'bay');
-    // On a phone's small inset: "Pin 1" for panel 1's pin.
-    const short = sc?.kind === 'pin' ? `Pin ${targetName(sc.index).match(/\d+/)?.[0] ?? ''}`.trim() : title;
+    // Mission 3's header also carries Match Rotation's state, so its title is just "Handle".
+    const title = !sc ? '' : sc.kind === 'pin' ? (tumbler ? 'Handle' : `${capitalize(targetName(sc.index))} handle`) : capitalize(assembly?.order[sc.index]?.bay ?? 'bay');
+    // On a phone's small inset: "Handle 1" for panel 1's handle.
+    const short = sc?.kind === 'pin' ? `Handle ${targetName(sc.index).match(/\d+/)?.[0] ?? ''}`.trim() : title;
     const match = session.match && grapple.state === 'open' ? session.match.state : null;
     instrument.update(sc && show ? instrumentView(sc, title, steer, tutor?.next ?? guide?.next ?? null, short, match) : null, sc?.distance ?? null);
     insets.views.classList.toggle('scope-open', show && instrument.fold.open);
@@ -1201,12 +1208,22 @@ async function main(): Promise<void> {
     updateInstrument(look);
 
     bodies.sync(data);
-    // The jaws swing (about 0.4 s end to end), closing as the latch draws a ball in. A grab that
-    // wasn't allowed snaps them shut on nothing, three times as fast, and they swing open again.
-    const ballToSeat = grapple.state === 'drawing' ? vnorm(vsub(readV3(data.site_xpos, 3 * grapple.targets[grapple.active].fixture), readV3(data.site_xpos, 3 * servicer.seatSite))) : 0;
+    // The claw curls shut (about 0.4 s end to end) as the latch draws a handle's bar in. A grab that
+    // wasn't allowed snaps it shut on nothing, three times as fast, and it opens again.
+    const barToSeat = grapple.state === 'drawing' ? vnorm(vsub(readV3(data.site_xpos, 3 * grapple.targets[grapple.active].fixture), readV3(data.site_xpos, 3 * servicer.seatSite))) : 0;
     const snapping = grapple.state === 'open' && now - missAt < 260;
     const swing = (snapping ? 7.5 : 2.5) * elapsed;
-    jaws.open += THREE.MathUtils.clamp((snapping ? 0 : jawTarget(grapple.state, ballToSeat)) - jaws.open, -swing, swing);
+    claw.open += THREE.MathUtils.clamp((snapping ? 0 : clawTarget(grapple.state, barToSeat)) - claw.open, -swing, swing);
+    // Near a handle, drawing one in or holding it, the fingers turn to lie across its bar (the
+    // handle's x axis); otherwise they turn back square. Only drawn: the tool itself doesn't roll.
+    const handle = grapple.state !== 'open' ? grapple.active : approach && approach.distance < 0.15 ? approach.target : -1;
+    let rollTo = Math.PI * Math.round(claw.roll / Math.PI);
+    if (handle >= 0) {
+      const [m, w, k, b] = [data.site_xmat, data.xmat, 9 * grapple.targets[handle].fixture, 9 * link7];
+      const bar: V3 = [m[k], m[k + 3], m[k + 6]];
+      rollTo = clawRollFor([0, 1, 2].map((c) => w[b + c] * bar[0] + w[b + 3 + c] * bar[1] + w[b + 6 + c] * bar[2]) as V3, claw.roll) ?? claw.roll;
+    }
+    claw.roll += THREE.MathUtils.clamp(rollTo - claw.roll, -6 * elapsed, 6 * elapsed);
     target.show(session.target);
     target.highlight(guidingToPin() ? now / 1000 : null);
     target.object.visible = !attract;

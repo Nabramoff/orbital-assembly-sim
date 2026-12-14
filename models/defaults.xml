@@ -1,8 +1,8 @@
 <mujoco>
   <default>
     <!--
-      Collision bits: structure is 1, the end effector 2, grapple pins 4. Structure touches
-      everything; the end effector and pins skip each other, so a pin's ball can go into the jaws.
+      Collision bits: structure is 1, the end effector 2, grab handles 4. Structure touches
+      everything; the end effector and handles skip each other, so a handle's bar can go into the claw.
     -->
     <geom contype="1" conaffinity="7" condim="3" friction="0.6 0.005 0.0001"/>
 
@@ -90,8 +90,9 @@
     <default class="fixture_base">
       <geom type="cylinder" material="anodized_dark"/>
     </default>
-    <default class="grapple_pin">
-      <geom contype="4" conaffinity="1" material="aluminum"/>
+    <!-- A grab handle: a loop of capsules standing off a stalk, painted like a station's handrails. -->
+    <default class="grab_handle">
+      <geom type="capsule" contype="4" conaffinity="1" material="handrail_yellow"/>
     </default>
 
     <!--

@@ -13,7 +13,7 @@ export interface TumblerRules {
 
 export const TUMBLER_RULES: TumblerRules = { restRateDeg: 0.5, holdTime: 5, gentle: { speed: 0.01, rateDeg: 1 } };
 
-/** free: not held · grabbing: the jaws are drawing its pin in · attached: welded on · secured: both brought to rest. */
+/** free: not held · grabbing: the claw is drawing its handle in · attached: welded on · secured: both brought to rest. */
 export type TumblerPhase = 'free' | 'grabbing' | 'attached' | 'secured';
 
 export interface TumblerStats {

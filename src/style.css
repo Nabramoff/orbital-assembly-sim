@@ -745,8 +745,8 @@ button.kc-action:focus-visible {
   }
 }
 
-/* ---- Callout, beside the jaws: a grab they couldn't make, and why. Big, and only for a moment.
-   main.ts moves it to stay clear of the jaws, so their snap shows. */
+/* ---- Callout, beside the claw: a grab it couldn't make, and why. Big, and only for a moment.
+   main.ts moves it to stay clear of the claw, so its snap shows. */
 
 #callout {
   position: fixed;
@@ -928,7 +928,7 @@ button.kc-action:focus-visible {
   box-shadow: 0 0 12px rgba(126, 224, 161, 0.6);
 }
 
-/* The pin on the tool camera: a diamond to bring onto the crosshair. Out of the picture, it waits on the edge, the way to go. */
+/* The handle on the tool camera: a diamond to bring onto the crosshair. Out of the picture, it waits on the edge, the way to go. */
 .pin-mark {
   position: absolute;
   width: 11px;
@@ -2608,7 +2608,7 @@ body.landing-open #status {
     display: none !important;
   }
 
-  /* Small, the head takes the short name ("Pin 1"), and the next step wraps rather than cut off. */
+  /* Small, the head takes the short name ("Handle 1"), and the next step wraps rather than cut off. */
   #views:not(.big) .ins-title:not(.ins-short) {
     display: none;
   }

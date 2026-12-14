@@ -40,7 +40,7 @@
       qvel: bus (6), wheels (3), arm (7), then each panel's drift (world, m/s) and tumble (panel frame,
       rad/s): a few centimetres in a quarter of an hour, and a spin of a third of a degree per second
       about the panel's axis of least inertia (the stable one; see panels.xml), which leans a degree
-      off the pin axis toward the pin's own mass, plus a slight wobble. Panel 2 mirrors panel 1, so
+      off the handle's axis toward the handle's own mass, plus a slight wobble. Panel 2 mirrors panel 1, so
       both stay within easy reach of the arm however long the player takes.
       ctrl: arm servo targets j1..j7, wheel torques.
     -->

@@ -24,7 +24,7 @@ npm run dev
 
 Then open http://localhost:5173 for the landing page, or go straight in with http://localhost:5173/?mission=training or `?mission=solar`. Drag empty space to orbit the camera, scroll to zoom.
 
-The tool target is a translucent tube showing where the jaws should go, with a ring at its front where a pin's ball has to be for a grab. The arm steers the real jaws onto it at its own pace. While the training or a tip is taking you to a pin, the target flashes gold and a ripple spreads from the ring, to show where the pin goes. Move the target with the keys, or drag its arrows (to move) and rings (to turn). Line the tool up on a pin and grab. Press **?** in the app for the full list, or **M** for the menu.
+The tool target is a translucent tube showing where the claw should go, with a ring at its front where a handle's bar has to be for a grab. The arm steers the real claw onto it at its own pace. While the training or a tip is taking you to a handle, the target flashes gold and a ripple spreads from the ring, to show where the bar goes. Move the target with the keys, or drag its arrows (to move) and rings (to turn). Line the tool up on a handle and grab. Press **?** in the app for the full list, or **M** for the menu.
 
 The same keys are drawn on screen. They light up while held, or while the training's autopilot would be holding them; the ones the coach asks for, or the training's step uses, glow. They're buttons too, for a mouse or a finger.
 
@@ -35,7 +35,7 @@ The same keys are drawn on screen. They light up while held, or while the traini
 | **F** | Steer the move keys by the tool instead, as the tool camera sees it: W goes straight down the tool's axis. |
 | **I K · J L · U O** | Turn the tool about its own axes, as the tool camera sees them: tip its axis up or down, swing it left or right, roll it (20°/s). |
 | **Shift** | Fine control: a quarter of the speed. |
-| **Space** | Grab the pin inside the capture envelope, or let go. |
+| **Space** | Grab the handle inside the capture envelope, or let go. |
 | **H** | Reaction-wheel attitude hold on (the default) or off. |
 | **R** | RCS thrusters on or off. They stop a tumble the wheels can't, and drain full wheels; their propellant costs score. |
 | **C** | Camera insets: tool camera and side view, tool camera only, none. |
@@ -53,21 +53,21 @@ The same keys are drawn on screen. They light up while held, or while the traini
 
 ## Lining up
 
-Two camera insets help put the tool on a pin, and a panel in its bay, without guessing at depth.
+Two camera insets help put the tool on a handle, and a panel in its bay, without guessing at depth.
 
-- **Tool camera.** Looks straight out of the tool, with a crosshair that turns green when a grab would take. With **F** on, the move keys steer exactly as this view sees it.
+- **Tool camera.** Looks straight out of the claw's palm, between its fingers, with a crosshair that turns green when a grab would take. With **F** on, the move keys steer exactly as this view sees it.
 - **Side view.** Looks square to the line of approach and to the main view, so it shows the distance the main view can't. While a panel is carried, it looks along the bay from in front of the bus. **C** cycles the insets.
 
-The Arm panel gives the distance and angle to the nearest pin, and while a panel is carried, a glowing ghost in its bay and a line to it show what's left to line up.
+The Arm panel gives the distance and angle to the nearest handle, and while a panel is carried, a glowing ghost in its bay and a line to it show what's left to line up.
 
 ## Training
 
-The autopilot flies, and the coach card at the top tells each step. The keys for the step glow on the on-screen keyboard, and the ones it's pressing light up. Until the jaws are nearly at a pin, a tag names the target it's steering, and the target flashes. Each step lasts at least as long as its words take to read, and **Speed** runs it at 2× or 4×. **Take over**, a move key or a drag of the target hands you the arm at any point.
+The autopilot flies, and the coach card at the top tells each step. The keys for the step glow on the on-screen keyboard, and the ones it's pressing light up. Until the claw is nearly at a handle, a tag names the target it's steering, and the target flashes. Each step lasts at least as long as its words take to read, and **Speed** runs it at 2× or 4×. **Take over**, a move key or a drag of the target hands you the arm at any point.
 
 1. **The physics.** The wheel hold goes off, and lifting the arm (the target first, up and back, the arm following it) tips the spacecraft about 19° the other way. The hold goes back on and the wheels turn it home; lowering the arm again tips it under 2°. Then a thruster valve sticks open for 2.5 s, with three and a half times the torque the wheels have, and the spacecraft tumbles. **R** switches on the thrusters, and they stop it.
 
    Meanwhile a Momentum panel, under Attitude, keeps count: the arm, the spacecraft and the wheels trade angular momentum, the total doesn't change, and the thrusters add to it from outside, by exactly what they push (see [Why the bus moves](#how-the-physics-works)). Narrow screens, under 720 px, hide the panels while the coach card is up.
-2. **Panel 1.** The autopilot fits it in 12 steps, from moving over its pin to bringing the arm home. Each says which keys do it, and why it's done that way. The way home, where nothing new happens, goes by at 4×, unless you slow it with **Speed**.
+2. **Panel 1.** The autopilot fits it in 12 steps, from moving over its handle to bringing the arm home. Each says which keys do it, and why it's done that way. The way home, where nothing new happens, goes by at 4×, unless you slow it with **Speed**.
 3. **Your turn.** Fly panel 2 in yourself, with tips that follow what you're doing, or watch the autopilot fit that one too.
 
 It takes under three minutes, and it always starts with the wheel hold on and the thrusters off. [`tests/training.test.ts`](tests/training.test.ts) flies all of it and panel 2 after, checking that the spacecraft tips, holds and recovers as the words say, and that nothing touches. The old `?mission=demo` link opens it too.
@@ -77,10 +77,10 @@ It takes under three minutes, and it always starts with the wheel hold on and th
 - **Goal.** The servicer's two side bays are empty. Panel 1 goes into bay 1 (+y, on the right as the mission opens), then panel 2 into bay 2 (−y).
   - Each panel is 0.6 × 0.75 m and 3 kg, drifting and turning slowly off its side of the bus.
   - The next panel is tagged, and a pulsing ghost in its bay shows exactly where it goes.
-- **Tips.** The coach card follows what you're doing: fly to the pin, point down it, close in, grab, lift clear, turn the panel to face out, carry it round, square it up, push it in. **G** hides them. The [training](#training) fits panel 1 for you first, switching to steering by the tool where a person would.
-- **Grab.** Fly the tool to about 25 cm out along the panel's pin, point it down the pin, and close in slowly.
+- **Tips.** The coach card follows what you're doing: fly to the handle, point down at it, close in, grab, lift clear, turn the panel to face out, carry it round, square it up, push it in. **G** hides them. The [training](#training) fits panel 1 for you first, switching to steering by the tool where a person would.
+- **Grab.** Fly the tool to about 25 cm out from the panel's handle, point it straight at the bar, and close in slowly.
   - Press **Space** inside the capture envelope: within 4 cm and 12°, closing under 3 cm/s and turning under 3°/s.
-  - The pins are keyed: during the draw-in the tool turns to the one roll the fixture accepts, so every panel ends up held the same way.
+  - The panels' handles are keyed: during the draw-in the tool turns to the one roll they accept, so every panel ends up held the same way.
 - **Latch.** Bring the panel within 5 cm and 10° of its bay, moving under 3 cm/s and turning under 3°/s. The latch then takes over:
   - the arm draws the panel the rest of the way in;
   - a weld closes at the exact pose the panel and bay are in (unstretched, like the grapple's, so momentum stays clean);
@@ -93,9 +93,9 @@ It takes under three minutes, and it always starts with the wheel hold on and th
 - **Score.** 10,000, minus 2 per second, 300 per degree of RMS attitude error, 1 per 4 J of actuator energy, and 40 per N·s of thruster impulse.
   - Most of that energy is the reaction wheels': the faster your moves spin them up, the more every correction costs.
   - The autopilot scores about 9,100.
-- **Why the panels are taller than they are wide.** Each panel spins slowly about its pin axis, so the pin keeps pointing roughly the same way. A spin is only stable about a body's axis of least or greatest inertia.
-  - On a panel wider than tall, the pin axis would be the intermediate one, and the same spin would start flipping it end over end within minutes: the Dzhanibekov, or tennis-racket, effect.
-  - Taller than wide, the pin axis has the least inertia, and the pins stay pointing where they started.
+- **Why the panels are taller than they are wide.** Each panel spins slowly about its long axis, the way its handle points, so the handle keeps pointing roughly the same way. A spin is only stable about a body's axis of least or greatest inertia.
+  - On a panel wider than tall, that axis would be the intermediate one, and the same spin would start flipping it end over end within minutes: the Dzhanibekov, or tennis-racket, effect.
+  - Taller than wide, it has the least inertia, and the handles stay pointing where they started.
 - **Why the wrist roll is continuous.** Turning a panel to face its bay while carrying it round the bus winds the wrist roll a long way. With end stops, some grips couldn't be brought round. With a slip ring, as on the roll joints of some 7-joint arms, they always can.
 - **The autopilot.** [`src/sim/autopilot.ts`](src/sim/autopilot.ts) flies the mission like a careful player, in legs a person would recognise: move first, then turn, then close in, and pause for the wheels to settle. It moves the same target the keys do, and the arm follows it the same way.
   - The training is its first panel, told step by step.
@@ -166,8 +166,8 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
   - Joint speeds are capped at 20°/s, and commands stay inside the joint limits. The wrist roll has no limits: see Mission 1.
   - A command can't run more than 0.15 rad ahead of a blocked joint.
   - The move keys steer by the view, kept level however steeply the camera looks down, or with **F** by the tool. The turn keys always turn the tool about its own axes, as the tool camera sees them.
-- **Grabbing.** The end effector is a clamshell: two gold half-shells on one hinge at the back, which swing shut round the ball on the end of a grapple pin and leave its neck out through the mouth. Grabbing by a fixture like this is how real space arms (Canadarm2, for one) handle things; finger grasps on free-floating objects push them away. Pressing Grab inside the capture envelope (within 4 cm of the pin, axes within 12°, closing under 3 cm/s, turning under 3°/s) starts the draw-in. The arm steers the open jaws down over the ball and they shut as it comes in; the end effector and the pin don't collide with each other. Pressing it outside the envelope snaps the jaws shut on nothing, and a callout beside them says why: too far, not lined up, or moving or turning too fast. An unkeyed pin, like the box's, keeps the roll it was captured at; a keyed one, like the panels', turns the tool to the one roll it accepts. Once the ball sits in the seat, a weld constraint switches on at exactly that pose. The jaws are only drawn: the weld does the holding, and a hidden cylinder carries their mass and stands in for them in collisions.
-- **Why the weld closes last.** MuJoCo's weld pushes its two bodies at two slightly different points whenever it's stretched, which adds a tiny net torque. Easing the weld's target pose to pull the pin in stretched it for a second and leaked 1e-3 N·m·s. Letting the arm do the drawing in and closing the weld unstretched, with a stiff 5 ms weld so carrying doesn't flex it, keeps the whole capture–carry–release sequence within 1e-7 N·m·s.
+- **Grabbing.** The end effector is a claw: three jointed fingers on a round palm, two on one side and one on the other, which curl shut round the bar of a grab handle, the single finger closing between the pair so they clasp it from both sides. Grabbing by a fixture made for it, rather than the object itself, is how real space arms (Canadarm2, for one) handle things. Pressing Grab inside the capture envelope (within 4 cm of the bar's middle, axes within 12°, closing under 3 cm/s, turning under 3°/s) starts the draw-in. The arm steers the open claw down over the bar and the fingers curl shut as it comes in; the claw and the handle don't collide with each other. Pressing it outside the envelope snaps the claw shut on nothing, and a callout beside it says why: too far, not lined up, or moving or turning too fast. An unkeyed handle, like the box's, keeps the roll it was captured at, and the fingers turn about the tool's axis to lie across its bar; a keyed one, like the panels', turns the tool to the one roll it accepts. Once the bar sits in the seat, a weld constraint switches on at exactly that pose. The claw is only drawn: the weld does the holding, and a hidden cylinder carries its mass and stands in for it in collisions.
+- **Why the weld closes last.** MuJoCo's weld pushes its two bodies at two slightly different points whenever it's stretched, which adds a tiny net torque. Easing the weld's target pose to pull the handle in stretched it for a second and leaked 1e-3 N·m·s. Letting the arm do the drawing in and closing the weld unstretched, with a stiff 5 ms weld so carrying doesn't flex it, keeps the whole capture–carry–release sequence within 1e-7 N·m·s.
 - **Attitude hold.** The three wheels hold the bus at the attitude it had at reset. The controller is a cascade: the attitude error sets a desired turn rate, capped at 2°/s, and the wheels torque the bus toward that rate. It also cancels the gyroscopic coupling from the bus's spin and the momentum stored in the wheels. Gains are critically damped (natural frequency 0.5 rad/s), so a 10° error comes back in about 20 s without overshooting. Each wheel's motor torque turns its rotor one way and the bus the other.
   - Limits follow mjorbit's wheel model: no more than 0.2 N·m per wheel, and no torque that would push a wheel past 600 rad/s (~3.8 N·m·s stored).
   - When the controller wants more than 0.2 N·m, all three wheels are scaled down together. Clamping each wheel separately bends the direction of the push and made big disturbances worse.
@@ -219,13 +219,13 @@ The ambient music is generated live in the browser with Web Audio; there's no au
 | File | What's in it |
 | --- | --- |
 | [`level1.xml`](models/level1.xml) | Mission 1: simulation options, the panels' starting poses, drift and spin (`<keyframe>`), the grips and the bays' latches; includes the rest |
-| [`panels.xml`](models/panels.xml) | The two replacement solar panels, with their grapple pins |
-| [`scene.xml`](models/scene.xml) | The tests' scene, a box with a grapple pin floating by the servicer: simulation options and starting states; includes the rest |
+| [`panels.xml`](models/panels.xml) | The two replacement solar panels, with their grab handles |
+| [`scene.xml`](models/scene.xml) | The tests' scene, a box with a grab handle floating by the servicer: simulation options and starting states; includes the rest |
 | [`materials.xml`](models/materials.xml) | Surface finishes (foil, solar cells, paint...), mapped to rendered materials by name |
 | [`defaults.xml`](models/defaults.xml) | Joint friction, damping and rotor inertia, servo gains and torque limits, wheel motor limits, how bays and thruster pods look |
 | [`servicer.xml`](models/servicer.xml) | The bus, its reaction wheels and thruster pods, the arm mount and the two empty solar-panel bays |
-| [`arm.xml`](models/arm.xml) | The 7-joint arm and its clamshell end effector |
-| [`payload.xml`](models/payload.xml) | A free-floating payload with a grapple pin |
+| [`arm.xml`](models/arm.xml) | The 7-joint arm and its claw end effector |
+| [`payload.xml`](models/payload.xml) | A free-floating payload with a grab handle |
 | [`actuators.xml`](models/actuators.xml) | Arm servos and wheel motors |
 
 Every file is copied into MuJoCo's in-memory file system before compiling, so `<include file="..."/>` works between them. The app starts from the `ready` keyframe. Keyframes list every joint in order, so adding or removing a joint means updating them too.

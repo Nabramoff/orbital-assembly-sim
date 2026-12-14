@@ -68,7 +68,7 @@ export class Assembly {
     this.bays = config.bays.map((s) => {
       const panel = requireId(mj, model, 'mjOBJ_BODY', s.panel);
       const target = grapple.targets.findIndex((t) => t.body === panel);
-      if (target < 0) throw new Error(`Panel "${s.panel}" has no grapple pin`);
+      if (target < 0) throw new Error(`Panel "${s.panel}" has no grab handle`);
       grapple.targets[target].key = config.panelKey;
       return {
         panel,
