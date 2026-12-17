@@ -4,13 +4,17 @@ import { modelFiles } from '../src/sim/models';
 import { measureMomentum, norm, sub } from '../src/sim/momentum';
 import { Session, type Pose } from '../src/sim/session';
 import { mat3ToQuat, qangle, qexp, qmul, qrotate, readV3, vadd, vnorm, vscale, vsub, type Quat } from '../src/math';
+import { GRIPS } from '../src/sim/grapple';
 
 let mj: Mujoco;
 let model: MjModel;
 let data: MjData;
 let s: Session;
 
-const FLIP: Quat = [0, 1, 0, 0];
+/** The tool square on a handle, facing it, with the bar across the fingers (along the tool's y). */
+const SQUARE: Quat = GRIPS[0];
+/** Facing the handle but rolled a quarter turn: the bar lies along the fingers, not across them. */
+const ALONG: Quat = [0, 1, 0, 0];
 const deg = (rad: number) => (rad * 180) / Math.PI;
 
 beforeAll(async () => {
@@ -91,26 +95,46 @@ describe('latching end effector', () => {
     expect(s.grapple.state).toBe('open');
   });
 
-  it('captures the floating payload, draws it in, latches, carries it and lets it go, conserving momentum', () => {
-    s.reset();
-    const L0 = angularMomentum();
-
-    // Approach along the pin's axis, tool facing the pin, closing at 2 cm/s from 15 cm out.
+  /**
+   * Flies the tool along the payload's pin axis at `quat` (relative to the pin), from 15 cm out, closing
+   * at 2 cm/s and pressing grab every 25 ms; returns the first answer that isn't 'not-ready', or
+   * 'not-ready' once the grab point has reached the bar.
+   */
+  function closeAndGrab(quat: Quat): string {
     let standoff = 0.15;
     const approach = () => {
       const p = pin();
-      return { pos: vadd(p.pos, vscale(qrotate(p.quat, [0, 0, 1]), standoff)), quat: qmul(p.quat, FLIP) };
+      return { pos: vadd(p.pos, vscale(qrotate(p.quat, [0, 0, 1]), standoff)), quat: qmul(p.quat, quat) };
     };
     run(6, approach); // line up at the standoff
     let result = 'not-ready';
-    for (let k = 0; k < 400 && result !== 'drawing'; k++) {
+    for (let k = 0; k < 400 && result === 'not-ready' && standoff > 0; k++) {
       standoff = Math.max(0, standoff - 0.02 * 0.025);
       run(0.025, approach);
       result = s.grab();
     }
-    expect(result).toBe('drawing');
+    return result;
+  }
 
-    // The arm draws the pin into the seat, then the weld closes. The session holds the tool there.
+  it('refuses a bar that lies along the fingers, or a tool tilted off the handle, however close', () => {
+    s.reset();
+    expect(closeAndGrab(ALONG)).toBe('not-ready');
+    expect(s.grapple.state).toBe('open');
+    s.reset();
+    expect(closeAndGrab(qmul(SQUARE, qexp([0, (15 * Math.PI) / 180, 0])))).toBe('not-ready'); // tilted 15° about the bar
+    expect(s.grapple.state).toBe('open');
+  });
+
+  it('captures the floating payload, draws it in, latches, carries it and lets it go, conserving momentum', () => {
+    s.reset();
+    const L0 = angularMomentum();
+
+    // Square on the handle, closing along the pin's axis at 2 cm/s from 15 cm out: it takes the bar within 2 cm.
+    expect(closeAndGrab(SQUARE)).toBe('drawing');
+    refreshKinematics(mj, model, data);
+    expect(s.grapple.approach(data)!.distance).toBeLessThan(0.021);
+
+    // The arm draws the bar onto the grab point, between the fingers, then the weld closes. The session holds the tool there.
     run(4);
     expect(s.grapple.state).toBe('latched');
     refreshKinematics(mj, model, data);
@@ -118,14 +142,14 @@ describe('latching end effector', () => {
     expect(seated.position).toBeLessThan(0.0005);
     expect(seated.angle).toBeLessThan(0.005);
     measureMomentum(mj, model, data);
-    expect(data.ncon).toBe(0); // the pin sits inside the canister without touching it
+    expect(data.ncon).toBe(0); // the bar sits between the fingers, clear of the palm
 
     // Carry it 20 cm sideways: it stays seated.
     const hold = s.toolPose();
     run(5, () => ({ pos: vadd(hold.pos, [0, 0.2, 0]), quat: hold.quat }));
     refreshKinematics(mj, model, data);
     expect(s.grapple.weldError(data).position).toBeLessThan(0.001);
-    expect(vnorm(vsub(pin().pos, s.toolPose().pos))).toBeLessThan(0.06); // seat is 5 cm inside the tool point
+    expect(vnorm(vsub(pin().pos, s.toolPose().pos))).toBeLessThan(0.003); // the bar on the grab point
 
     // Let go and back off: the payload floats free.
     expect(s.grab()).toBe('released');

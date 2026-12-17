@@ -38,10 +38,11 @@
 
   <equality>
     <!--
-      The end effector's grip: off until the arm has drawn a captured handle into the seat, then switched
-      on at the pose the two bodies are actually in (the app writes relpose). Stiff (5 ms time constant)
-      because a weld that flexes pushes its bodies at two slightly different points, which leaks a
-      little angular momentum: at MuJoCo's default 20 ms, carrying the payload leaked ~4e-6 N·m·s.
+      The end effector's grip: off until the closing fingers have drawn a handle's bar onto the grab
+      point, then switched on at the pose the two bodies are actually in (the app writes relpose).
+      Stiff (5 ms time constant) because a weld that flexes pushes its bodies at two slightly
+      different points, which leaks a little angular momentum: at MuJoCo's default 20 ms, carrying
+      the payload leaked ~4e-6 N·m·s.
     -->
     <weld name="grasp" body1="link7" body2="payload" active="false" solref="0.005 1"/>
   </equality>

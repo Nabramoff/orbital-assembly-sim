@@ -8,7 +8,8 @@ import { MAIN_ONLY_LAYER, mainCameraOnly } from './view';
 const ACCENT = new THREE.Color(0x9fb4ff);
 const FLASH = new THREE.Color(0xffd27a);
 const RADIUS = 0.07; // the tube round where the claw goes
-const LENGTH = 0.11; // from the wrist face to the tool point
+const BACK = 0.06; // from the grab point back to the wrist face
+const FRONT = 0.09; // and on to the open fingertips
 const PULSE = 1; // tutorial flashes a second
 
 /** A gold ring on a dark halo (so it shows on cloud as well as space), for the ripple. */
@@ -32,11 +33,12 @@ function rippleTexture(): { texture: THREE.Texture; fraction: number } {
 }
 
 /**
- * The tool target: a translucent tube drawn where the claw should go, with handles to drag it:
- * arrows to move it (world axes) and rings to turn it (the tool's own axes), both at once. Its
- * origin is the tool point, at the front of the tube, where a ring marks how close a handle's bar has
- * to be for a grab. In the tutorial it flashes gold, and a ripple spreads from the ring each flash,
- * to show where the bar goes even from across the scene.
+ * The tool target: a translucent tube drawn where the claw should go, from the wrist face to the
+ * open fingertips, with handles to drag it: arrows to move it (world axes) and rings to turn it (the
+ * tool's own axes), both at once. Its origin is the tool point, the grab point between the fingers,
+ * where a ring inside the tube marks how close a handle's bar has to be for a grab. In the tutorial
+ * it flashes gold, and a ripple spreads from the ring each flash, to show where the bar goes even
+ * from across the scene.
  */
 export class TargetGhost {
   readonly object = new THREE.Group();
@@ -62,8 +64,8 @@ export class TargetGhost {
         new THREE.BufferGeometry().setFromPoints(Array.from({ length: 64 }, (_, i) => new THREE.Vector3(radius * Math.cos((i / 32) * Math.PI), radius * Math.sin((i / 32) * Math.PI), z))),
         material,
       );
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(RADIUS, RADIUS, LENGTH, 48, 1, true).rotateX(Math.PI / 2), this.fill);
-    tube.position.z = -LENGTH / 2;
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(RADIUS, RADIUS, BACK + FRONT, 48, 1, true).rotateX(Math.PI / 2), this.fill);
+    tube.position.z = (FRONT - BACK) / 2;
     // Where the bar has to be for a grab: within the capture distance of the tool point. Ticks
     // round the ring, and the approach axis out of it, dashed.
     const r = CAPTURE_ENVELOPE.distance;
@@ -77,7 +79,7 @@ export class TargetGhost {
       this.sight,
     );
     const axis = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, 0.12)]),
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, FRONT + 0.12)]),
       new THREE.LineDashedMaterial({ color: ACCENT, dashSize: 0.015, gapSize: 0.01, toneMapped: false }),
     );
     axis.computeLineDistances();
@@ -102,7 +104,7 @@ export class TargetGhost {
       this.ripple.scale.setScalar((2 * reach) / fraction);
       this.ripple.updateMatrixWorld();
     };
-    this.object.add(tube, ring(RADIUS, 0, this.edges), ring(RADIUS, -LENGTH, this.edges), this.bullseye, axis, this.ripple);
+    this.object.add(tube, ring(RADIUS, FRONT, this.edges), ring(RADIUS, -BACK, this.edges), this.bullseye, axis, this.ripple);
     scene.add(this.object);
     mainCameraOnly(this.object);
 

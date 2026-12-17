@@ -17,6 +17,7 @@ import { qconj, qlog, qmul, qrotate, vadd, vcross, vdot, vnorm, vscale, vsub, ty
 export type CueStep =
   | 'reach' // fly to the line-up point, 25 cm out from the handle
   | 'turn' // square the tool to the handle
+  | 'roll' // roll the claw so the bar lies across its fingers
   | 'center' // put the handle on the tool's line
   | 'close' // close in along the tool
   | 'frame' // switch steering frame first
@@ -48,11 +49,19 @@ export interface Cue {
 
 /** How far out along the pin the tool lines up before closing in (m). */
 export const LINE_UP = 0.25;
-/** How close ahead of the tool point a handle may come before the tool has overrun it (m): a stop any nearer carries the tool past where a grab takes it. */
-export const CONTACT_ALONG = 0.015;
-/** Lined up enough to close in: the tool's axis within this of the pin's (°), and the pin within this of the tool's line (m). Leaving takes more than entering. */
-export const SQUARE_DEG = { enter: 7, leave: 3 };
-export const CENTERED = { enter: 0.025, leave: 0.015 };
+/**
+ * How far behind the grab point a handle's bar may come before it runs into the claw's palm (m,
+ * along the tool; negative is behind): a stop any further in pushes the palm into it.
+ */
+export const CONTACT_ALONG = -0.015;
+/**
+ * Lined up enough to close in: the tool's axis within this of the pin's (°), the claw rolled within
+ * this of the bar lying across its fingers (°), and the pin within this of the tool's line (m).
+ * Leaving takes more than entering.
+ */
+export const SQUARE_DEG = { enter: 5, leave: 2 };
+export const ROLLED_DEG = { enter: 6, leave: 2 };
+export const CENTERED = { enter: 0.012, leave: 0.006 };
 /** A held panel turned within this of its bay (°) before easing it in. */
 const BAY_SQUARE_DEG = { enter: 8, leave: 4 };
 
@@ -136,16 +145,17 @@ function pickTurn(basis: SteerBasis, r: V3, withRoll: boolean, last?: string): P
 
 const lastCode = (prev: Cue | null) => prev?.codes.find((c) => c !== 'ShiftLeft');
 const wasStep = (prev: Cue | null, ...steps: CueStep[]) => !!prev && steps.includes(prev.step);
-const CORRIDOR_STEPS: CueStep[] = ['turn', 'center', 'close', 'frame', 'slow', 'stop', 'limit', 'grab', 'back'];
+const CORRIDOR_STEPS: CueStep[] = ['turn', 'roll', 'center', 'close', 'frame', 'slow', 'stop', 'limit', 'grab', 'back'];
 
 /**
  * What to do next to grab the pin of approach `a`, steering by `basis`. `prev` is the cue given
  * last time, for the hysteresis.
  *
- * In order: grab if it would take; stop if the tool can't stop before the pin; close to it, the
- * one limit still in the way; back off if the handle has gone behind the claw; fly to the line-up point
- * 25 cm out along the pin if not there yet; then, in the corridor down the pin's axis, slow down if
- * coming in too fast, square the tool, put the pin on its line, and close in along it.
+ * In order: grab if it would take; stop if the tool can't stop before the palm meets the bar; close
+ * to it, the one limit still in the way; back off if the handle has gone past the claw; fly to the
+ * line-up point 25 cm out along the pin if not there yet; then, in the corridor down the pin's axis,
+ * slow down if coming in too fast, square the tool, roll the claw so the bar lies across its
+ * fingers, put the pin on its line, and close in along it.
  */
 export function grabCue(a: Approach, basis: SteerBasis, prev: Cue | null, env: CaptureEnvelope, stop?: StopEstimate | null): Cue {
   const zt = qrotate(a.toolQuat, [0, 0, 1]);
@@ -155,12 +165,13 @@ export function grabCue(a: Approach, basis: SteerBasis, prev: Cue | null, env: C
   const radial = vnorm(vsub(fromPin, vscale(zp, standoff)));
   const last = lastCode(prev);
 
-  if (a.ready) return { step: 'grab', press: 'Space', codes: ['Space'], text: 'grab', detail: 'Close enough, square and slow: the claw will take it.', tone: 'good' };
+  if (a.ready) return { step: 'grab', press: 'Space', codes: ['Space'], text: 'grab', detail: 'The bar is in the claw, square, across the fingers and still: it will take it.', tone: 'good' };
+  const rollTurn = vscale(zt, (a.rollDeg * Math.PI) / 180);
 
-  // Heading for the pin faster than the tool can stop: it would run into it.
+  // Heading for the pin faster than the tool can stop: the palm would run into the bar.
   const overrun = stop?.available ? stop.rel[2] < CONTACT_ALONG && Math.hypot(stop.rel[0], stop.rel[1]) < 0.09 : a.lateralMiss < 0.09 && stoppingDistance(a.closing) > a.along - CONTACT_ALONG;
   if (a.closing > 0.01 && a.along > 0 && overrun) {
-    return { step: 'stop', press: '', codes: [], text: 'Stop: let go of the move keys', detail: `Closing at ${speedText(a.closing)}, too fast to stop before the handle.`, tone: 'alarm' };
+    return { step: 'stop', press: '', codes: [], text: 'Stop: let go of the move keys', detail: `Closing at ${speedText(a.closing)}, too fast to stop before the palm meets the bar.`, tone: 'alarm' };
   }
 
   // Close: whichever limit is still in the way, so it's clear why Space won't work yet.
@@ -180,14 +191,18 @@ export function grabCue(a: Approach, basis: SteerBasis, prev: Cue | null, env: C
       const t = keysOf(pickTurn(basis, squareUp(zt, zp), false, last), true);
       return { step: 'limit', press: t.press, codes: t.codes, text: `${t.word} ${degText(t.amount)}`, detail: `${Math.round(a.angleDeg)}° off square with the handle. A grab needs under ${env.angleDeg}°.`, tone: 'warn' };
     }
+    if (env.rollDeg !== undefined && Math.abs(a.rollDeg) > env.rollDeg) {
+      const t = keysOf(pickTurn(basis, rollTurn, true, last), true);
+      return { step: 'limit', press: t.press, codes: t.codes, text: `${t.word} ${degText(t.amount)}`, detail: `The bar is ${Math.round(Math.abs(a.rollDeg))}° from lying across the fingers. A grab needs under ${env.rollDeg}°.`, tone: 'warn' };
+    }
     const p = keysOf(pickMove(basis, a.offset, last), true);
-    return { step: 'limit', press: p.press, codes: p.codes, text: `move ${p.word} ${cm(a.distance - env.distance * 0.8)}`, detail: `${cm(a.distance)} from the handle. A grab needs under ${env.distance * 100} cm.`, tone: 'warn' };
+    return { step: 'limit', press: p.press, codes: p.codes, text: `move ${p.word} ${cm(a.distance - env.distance * 0.7)}`, detail: `${cm(a.distance)} from the handle. A grab needs the bar within ${env.distance * 100} cm of the grab point.`, tone: 'warn' };
   }
 
-  // The handle has gone behind the claw (the tool went past it): back off along the tool.
-  if (a.along < -0.01) {
+  // The handle has gone past the claw (beside it, behind the palm): back off along the tool.
+  if (a.along < -0.03) {
     const p = keysOf(pickMove(basis, vscale(zt, -1), last), false);
-    return { step: 'back', press: p.press, codes: p.codes, text: `back off ${cm(0.05 - a.along)}`, detail: 'The handle is behind the claw. Back off, then line up again.', tone: 'warn' };
+    return { step: 'back', press: p.press, codes: p.codes, text: `back off ${cm(0.08 - a.along)}`, detail: 'The handle has gone past the claw. Back off, then line up again.', tone: 'warn' };
   }
 
   const inCorridor = wasStep(prev, ...CORRIDOR_STEPS) ? radial < 0.14 && standoff > -0.02 && standoff < 0.45 : radial < 0.1 && standoff > 0 && standoff < 0.35;
@@ -213,10 +228,28 @@ export function grabCue(a: Approach, basis: SteerBasis, prev: Cue | null, env: C
     return { step: 'turn', press: t.press, codes: t.codes, text: `${t.word} ${degText(t.amount)}`, detail: `The tool is ${Math.round(a.angleDeg)}° off square with the handle. Square it up first.`, tone: 'normal' };
   }
 
+  const rolling = wasStep(prev, 'roll') ? Math.abs(a.rollDeg) > ROLLED_DEG.leave : Math.abs(a.rollDeg) > ROLLED_DEG.enter;
+  if (rolling) {
+    const t = keysOf(pickTurn(basis, rollTurn, true, last), Math.abs(a.rollDeg) < 15);
+    return {
+      step: 'roll',
+      press: t.press,
+      codes: t.codes,
+      text: `${t.word} ${degText(t.amount)}`,
+      detail: `The bar is ${Math.round(Math.abs(a.rollDeg))}° from lying across the fingers: they only close round it square. Level it in the tool camera.`,
+      tone: 'normal',
+    };
+  }
+
   const centering = wasStep(prev, 'center') ? a.lateralMiss > CENTERED.leave : a.lateralMiss > CENTERED.enter;
   if (centering) {
-    const p = keysOf(pickMove(basis, a.lateral, last), true);
-    return { step: 'center', press: p.press, codes: p.codes, text: `move ${p.word} ${cm(p.amount)}`, detail: `The handle is ${cm(a.lateralMiss)} off the tool's line: going straight in would miss it. Put it on the crosshair.`, tone: 'normal' };
+    // Steered by where the tool will stop once the keys come up, not where it is: the arm runs on a
+    // centimetre or so after a key is let go, and steering by now overshoots the line every time.
+    const ahead = stop?.available ? lateralAtStop(a, stop) : a.lateral;
+    const detail = `The handle is ${cm(a.lateralMiss)} off the tool's line: going straight in would miss it. Put it on the crosshair.`;
+    if (vnorm(ahead) <= CENTERED.leave) return { step: 'center', press: '', codes: [], text: 'let go: it’s drifting onto the line', detail, tone: 'normal' };
+    const p = keysOf(pickMove(basis, ahead, last), true);
+    return { step: 'center', press: p.press, codes: p.codes, text: `move ${p.word} ${cm(p.amount)}`, detail, tone: 'normal' };
   }
 
   // Lined up: close in along the tool. By the view, that's one key only if the tool points along a view axis.
@@ -224,8 +257,13 @@ export function grabCue(a: Approach, basis: SteerBasis, prev: Cue | null, env: C
   if (basis.frame === 'view' && p.share < 0.9) {
     return { step: 'frame', press: 'F', codes: ['KeyF'], text: 'steer along the tool', detail: 'The tool doesn’t point along a view axis. Along the tool, W goes straight down it.', tone: 'normal' };
   }
-  const toGo = Math.max(0, a.along - Math.sqrt(Math.max(0, (0.8 * env.distance) ** 2 - a.lateralMiss ** 2)));
-  return { step: 'close', press: p.press, codes: p.codes, text: `close in ${cm(toGo)}`, detail: `Slowly, under ${env.speed * 100} cm/s. Space grabs once the crosshair turns green.`, tone: 'normal' };
+  const toGo = Math.max(0, a.along - Math.sqrt(Math.max(0, (0.7 * env.distance) ** 2 - a.lateralMiss ** 2)));
+  return { step: 'close', press: p.press, codes: p.codes, text: `close in ${cm(toGo)}`, detail: `Slowly, under ${env.speed * 100} cm/s, till the bar is between the fingers. Space grabs once the crosshair turns green.`, tone: 'normal' };
+}
+
+/** Where the pin will be off the tool's line once the tool stops (world, m), from the stop estimate's reading in the tool camera's axes. */
+function lateralAtStop(a: Approach, stop: StopEstimate): V3 {
+  return vadd(vscale(qrotate(a.toolQuat, [0, 1, 0]), stop.rel[0]), vscale(qrotate(a.toolQuat, [1, 0, 0]), stop.rel[1]));
 }
 
 /** The rotation (world rotation vector, rad) that turns the tool's axis `zt` to point down the pin's axis `zp`. */

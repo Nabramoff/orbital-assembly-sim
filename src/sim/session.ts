@@ -159,7 +159,7 @@ export class Session {
     this.servicer = new Servicer(mj, model);
     resetToKey(mj, model, data, this.startKey);
     this.ik = new ArmIk(mj, model, this.servicer, this.servicer.armTargets(data));
-    this.grapple = new Grapple(mj, model, { tool: 'tool', seat: 'seat' });
+    this.grapple = new Grapple(mj, model, 'tool');
     this.attitude = new AttitudeHold(model, this.servicer);
     this.rcs = new ReactionControl(mj, model, this.servicer, this.attitude);
     this.assembly = options.assembly ? new Assembly(mj, model, this.grapple, options.assembly) : null;
@@ -372,10 +372,10 @@ export class Session {
     this.objective?.update(dt);
     this.pilot?.update();
     this.noticeGrip();
-    // One thing steers the target at a time: the grapple drawing a pin in, the bay latch seating a
+    // One thing steers the target at a time: the grapple drawing a bar in, the bay latch seating a
     // panel, or the player (through Match Rotation, or carried with the bus, where those apply).
     if (grapple.state === 'drawing') {
-      // The latch is drawing a pin in: head for the seated pose, on the pin as it will be.
+      // The claw is closing on a bar: head for the pose that holds it, as the bar will be.
       this.target = grapple.drawTarget(data);
     } else if (assembly?.phase === 'seating') {
       // A panel is being drawn into its bay: steer the tool so the panel sits exactly there.

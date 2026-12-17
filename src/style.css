@@ -441,6 +441,32 @@ input {
   }
 }
 
+/* What the training's card is about: a gold glow round it, breathing. */
+.spot {
+  outline: 2px solid var(--gold);
+  outline-offset: 4px;
+  animation: spot 1.6s ease-in-out infinite;
+}
+
+@keyframes spot {
+  0%,
+  100% {
+    outline-color: rgba(243, 196, 107, 0.95);
+    box-shadow: 0 0 0 8px rgba(243, 196, 107, 0.14), 0 0 30px rgba(243, 196, 107, 0.42);
+  }
+  50% {
+    outline-color: rgba(243, 196, 107, 0.5);
+    box-shadow: 0 0 0 4px rgba(243, 196, 107, 0.06), 0 0 14px rgba(243, 196, 107, 0.16);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot {
+    animation: none;
+    box-shadow: 0 0 0 8px rgba(243, 196, 107, 0.14), 0 0 30px rgba(243, 196, 107, 0.42);
+  }
+}
+
 /* A switch that's on: a green light in the corner. */
 .kc-cap.on::after {
   content: '';
@@ -829,13 +855,12 @@ button.kc-action:focus-visible {
   }
 }
 
-/* ---- Camera insets, bottom right: the side view and the tool camera */
+/* ---- Bottom right: the tool camera, and the approach instrument beside it */
 
 /*
- * The cameras are rendered into these rectangles (straight onto the main canvas, so the corners
- * stay square); the elements are just the frames. They live in the right-hand column so that on
- * phones the tool camera can stack under the panels; on wider screens they're pinned to the
- * bottom-right corner instead.
+ * The tool camera is rendered into its rectangle (straight onto the main canvas, so the corners stay
+ * square); the element is just the frame. It lives in the right-hand column so that on phones it can
+ * stack under the panels; on wider screens it's pinned to the bottom-right corner instead.
  */
 #views {
   order: 99;
@@ -863,11 +888,6 @@ button.kc-action:focus-visible {
   height: 200px;
 }
 
-#sidecam {
-  width: 240px;
-  height: 150px;
-}
-
 .inset-label {
   position: absolute;
   top: 0;
@@ -880,13 +900,17 @@ button.kc-action:focus-visible {
   font-weight: 600;
 }
 
-/* The tool camera's crosshair: dead centre is exactly where the tool points. Green when a grab would take. */
+/*
+ * The tool camera's crosshair: on the grab point, where a handle's bar has to be. The camera is on the
+ * wrist, off the tool's axis, so that's off the middle of the picture (the app sets where). Green
+ * when a grab would take.
+ */
 #boresight::before,
 #boresight::after {
   content: '';
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: var(--aim-x, 50%);
+  top: var(--aim-y, 50%);
   background: rgba(230, 227, 238, 0.5);
   transition: background 0.15s;
 }
@@ -903,10 +927,25 @@ button.kc-action:focus-visible {
   transform: translate(-50%, -50%);
 }
 
+/* The tool's axis, from the grab point out to where it heads: a handle straight ahead is on this line. */
+.tool-axis {
+  position: absolute;
+  left: var(--aim-x, 50%);
+  top: var(--aim-y, 50%);
+  height: 0;
+  border-top: 1px dashed rgba(230, 227, 238, 0.4);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+#boresight.ready .tool-axis {
+  border-top-color: rgba(126, 224, 161, 0.7);
+}
+
 .reticle {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: var(--aim-x, 50%);
+  top: var(--aim-y, 50%);
   width: 40px;
   height: 40px;
   box-sizing: border-box;
@@ -953,10 +992,9 @@ button.kc-action:focus-visible {
 }
 
 /*
- * The approach instrument, beside the tool camera: in the side view's place while it's open (near a
- * pin or a bay), a bar over it while folded. A scope (fixed crosshair, a diamond for the target, a
- * dashed ring for the range limit at zero depth), a strip for depth and where the arm would stop, the
- * four limits, and the next step.
+ * The approach instrument, beside the tool camera while a handle or a bay is near: open, or a bar
+ * while folded. A scope (fixed crosshair, a diamond for the target, a dashed ring for the range limit
+ * at zero depth), a strip for depth and where the arm would stop, the limits, and the next step.
  */
 #sidecol {
   display: flex;
@@ -964,10 +1002,6 @@ button.kc-action:focus-visible {
   align-items: stretch;
   gap: 8px;
   width: 240px;
-}
-
-#views.scope-open #sidecam {
-  display: none;
 }
 
 .instrument {
@@ -1244,6 +1278,10 @@ button.kc-action:focus-visible {
 
 .ins-row + .ins-row {
   margin-top: 2px;
+}
+
+.ins-row[hidden] {
+  display: none;
 }
 
 .ins-row dt {
@@ -2564,7 +2602,7 @@ body.landing-open #status {
     flex: none;
   }
 
-  /* The tool camera goes under the panels; the side view and the arm readouts give way. */
+  /* The tool camera goes under the panels; the arm readouts give way. */
   #views {
     position: static;
     flex-direction: column;
@@ -2662,7 +2700,6 @@ body.landing-open #status {
     cursor: zoom-out;
   }
 
-  #sidecam,
   .arm-panel {
     display: none;
   }

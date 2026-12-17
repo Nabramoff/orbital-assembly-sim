@@ -40,6 +40,7 @@ export class KeycapBar {
   private readonly caps = new Map<string, HTMLElement[]>();
   private readonly texts = new Map<string, HTMLElement>();
   private readonly titles = new Map<string, HTMLElement>();
+  private readonly blocks = new Map<string, HTMLElement>();
   private readonly flashes = new Map<string, number>();
   private pressed = new Set<string>();
   private hinted = new Set<string>();
@@ -65,6 +66,7 @@ export class KeycapBar {
       }
       const title = el('div', 'kc-title', cluster.title);
       this.titles.set(cluster.id, title);
+      this.blocks.set(cluster.id, block);
       block.append(grid, title);
       this.element.append(block);
     }
@@ -149,6 +151,11 @@ export class KeycapBar {
   setText(code: string, text: string): void {
     const node = this.texts.get(code);
     if (node && node.textContent !== text) node.textContent = text;
+  }
+
+  /** A block of caps, by its cluster's id ("move", "turn"). */
+  cluster(id: string): HTMLElement | undefined {
+    return this.blocks.get(id);
   }
 
   setTitle(cluster: string, text: string): void {

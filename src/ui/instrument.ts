@@ -9,7 +9,7 @@ import type { Tone } from './panels';
  * The precision approach instrument, beside the tool camera: what's being lined up (a pin, or a
  * bay while carrying a panel) as a scope with a fixed crosshair, a diamond for where the target sits
  * off the line, and a dashed ring for the range limit at zero depth; a strip for how far ahead it is
- * and where the arm would stop if let go now; the four limits with their values; the closing rate;
+ * and where the arm would stop if let go now; the limits with their values; the closing rate;
  * and the next step. It reads the frame's line-up reading, the same one the coach reads.
  */
 
@@ -24,7 +24,7 @@ export interface InstrumentRow {
   key: LimitKey;
   label: string;
   value: string;
-  /** "≤ 4 cm". */
+  /** "≤ 2 cm". */
   limit: string;
   ok: boolean;
 }
@@ -47,8 +47,8 @@ export interface InstrumentView {
   /** The range limit at zero depth, as a ring on the scope, and its label. */
   ring: number;
   ringLabel: string;
-  /** The turn about the way in still needed (°), bay only: drawn as a bar through the diamond, and labelled. */
-  roll: number | null;
+  /** The turn about the way in still needed (°): drawn as a bar through the diamond, as the bar (or the panel) lies, and labelled. */
+  roll: number;
   rollLabel: string;
   /** If it keeps moving as it is, where the target will be when level with it: distinct from the stop. */
   aim: ScopePoint | null;
@@ -73,7 +73,7 @@ export const MATCH_NAMES: Record<MatchState, { text: string; tone: Tone }> = {
   limit: { text: 'At limit', tone: 'alarm' },
 };
 
-const LABELS: Record<LimitKey, string> = { range: 'Range', angle: 'Angle', speed: 'Speed', spin: 'Spin' };
+const LABELS: Record<LimitKey, string> = { range: 'Range', angle: 'Angle', roll: 'Roll', speed: 'Speed', spin: 'Spin' };
 
 function onScope(right: number, up: number): ScopePoint {
   const x = right / SCOPE_RANGE;
@@ -98,9 +98,9 @@ const angleText = (deg: number, limit: number) => (Math.abs(deg - limit) < 1 ? `
 export function instrumentView(scope: Scope, title: string, frame: SteerFrame, next: Cue | null, short = title, match: MatchState | null = null): InstrumentView {
   const pin = scope.kind === 'pin';
   const rows: InstrumentRow[] = scope.checks.map((c) => {
-    const value =
-      c.key === 'range' ? rangeText(c.value) : c.key === 'angle' ? angleText(c.value, c.limit) : c.key === 'speed' ? cmps(c.value) : `${c.value.toFixed(1)}°/s`;
-    const limit = c.key === 'range' ? `≤ ${c.limit * 100} cm` : c.key === 'angle' ? `≤ ${c.limit}°` : c.key === 'speed' ? `≤ ${c.limit * 100}` : `≤ ${c.limit}`;
+    const degrees = c.key === 'angle' || c.key === 'roll';
+    const value = c.key === 'range' ? rangeText(c.value) : degrees ? angleText(c.value, c.limit) : c.key === 'speed' ? cmps(c.value) : `${c.value.toFixed(1)}°/s`;
+    const limit = c.key === 'range' ? `≤ ${c.limit * 100} cm` : degrees ? `≤ ${c.limit}°` : c.key === 'speed' ? `≤ ${c.limit * 100}` : `≤ ${c.limit}`;
     return { key: c.key, label: LABELS[c.key], value, limit, ok: c.ok };
   });
   const roll = scope.rollDeg;
@@ -135,7 +135,7 @@ export function instrumentView(scope: Scope, title: string, frame: SteerFrame, n
     ring: scope.limits.distance / SCOPE_RANGE,
     ringLabel: `${Math.round(scope.limits.distance * 100)} cm`,
     roll,
-    rollLabel: roll === null ? '' : Math.abs(roll) < 0.5 ? 'Roll 0°' : `Roll ${roll > 0 ? '↻' : '↺'} ${Math.abs(Math.round(roll))}°`,
+    rollLabel: Math.abs(roll) < 0.5 ? 'Roll 0°' : `Roll ${roll > 0 ? '↻' : '↺'} ${Math.abs(Math.round(roll))}°`,
     aim: scope.aim ? onScope(scope.aim.right, scope.aim.up) : null,
     rows,
     ready: scope.ready && !scope.engaged,
@@ -148,7 +148,7 @@ export function instrumentView(scope: Scope, title: string, frame: SteerFrame, n
   };
 }
 
-const HEADLINES: Record<LimitKey, string> = { range: 'Too far to grab', angle: 'Not lined up', speed: 'Moving too fast', spin: 'Turning too fast' };
+const HEADLINES: Record<LimitKey, string> = { range: 'Too far to grab', angle: 'Not lined up', roll: 'Not across the bar', speed: 'Moving too fast', spin: 'Turning too fast' };
 
 /**
  * Why a grab didn't happen, from the same reading the instrument shows: a headline for the first
@@ -161,9 +161,11 @@ export function refusal(scope: Scope | null): [string, string] {
   const why = failed.map((c) => {
     switch (c.key) {
       case 'range':
-        return `${rangeText(c.value)} from the handle: get within ${c.limit * 100} cm.`;
+        return `The bar is ${rangeText(c.value)} from the grab point: get it within ${c.limit * 100} cm, between the fingers.`;
       case 'angle':
         return `${angleText(c.value, c.limit)} off its axis: get within ${c.limit}°.`;
+      case 'roll':
+        return `The bar is ${angleText(c.value, c.limit)} from lying across the fingers: roll to within ${c.limit}°.`;
       case 'speed':
         return `Moving ${cmps(c.value)}: slow to under ${c.limit * 100}.`;
       case 'spin':
@@ -296,7 +298,7 @@ export class Instrument {
     }
     this.ringNode = svg('circle', { cx: 0, cy: 0, r: 0.5 }, 'ins-ring');
     this.ringLabel = svg('text', {}, 'ins-scale');
-    // Bay only, in the corner outside the rim: the turn still needed about the way in.
+    // In the corner outside the rim: the turn still needed about the way in.
     this.rollLabel = svg('text', { x: -1.1, y: 1.08 }, 'ins-scale ins-rolltext');
     this.aimLine = svg('line', {}, 'ins-aimline');
     this.aimNode = svg('path', { d: 'M -0.06 -0.06 L 0.06 0.06 M -0.06 0.06 L 0.06 -0.06' }, 'ins-aim');
@@ -313,7 +315,7 @@ export class Instrument {
     depth.append(svg('rect', { x: 0.35, y: 0, width: 0.5, height: 1 }, 'ins-strip'), this.zone, this.contact, this.stopNode, this.tool);
 
     this.rowList = el('dl', 'ins-rows');
-    for (const key of ['range', 'angle', 'speed', 'spin'] as const) {
+    for (const key of ['range', 'angle', 'roll', 'speed', 'spin'] as const) {
       const row = el('div', 'ins-row');
       const value = el('dd', 'ins-value');
       const limit = el('dd', 'ins-limit');
@@ -377,9 +379,8 @@ export class Instrument {
     attr(this.ringLabel, 'y', (-view.ring * 0.71 - 0.04).toFixed(3));
     text(this.ringLabel, view.ringLabel);
     text(this.rollLabel, view.rollLabel);
-    const showRoll = view.roll !== null && !m.edge;
-    attr(this.roll, 'visibility', showRoll ? 'visible' : 'hidden');
-    if (showRoll) attr(this.roll, 'transform', `translate(${x} ${y}) rotate(${(view.roll ?? 0).toFixed(1)})`);
+    attr(this.roll, 'visibility', m.edge ? 'hidden' : 'visible');
+    if (!m.edge) attr(this.roll, 'transform', `translate(${x} ${y}) rotate(${view.roll.toFixed(1)})`);
     const a = view.aim;
     attr(this.aimNode, 'visibility', a ? 'visible' : 'hidden');
     attr(this.aimLine, 'visibility', a && !m.edge ? 'visible' : 'hidden');
@@ -414,6 +415,8 @@ export class Instrument {
     // The readouts.
     for (const [key, r] of this.rows) {
       const row = view.rows.find((v) => v.key === key);
+      // A bay has no bar to roll to: no roll row.
+      if (r.row.hidden === !!row) r.row.hidden = !row;
       if (!row) continue;
       text(r.value, row.value);
       text(r.limit, row.limit);

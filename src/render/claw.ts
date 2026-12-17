@@ -4,15 +4,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 /**
  * The end effector: a robot claw. Three jointed fingers on a round palm, two on one side and one on
  * the other, curl shut round a grab handle's bar, the single finger closing between the pair so they
- * clasp it from both sides. A small camera in the middle of the palm looks straight out along the
- * tool axis between them: the tool camera.
+ * clasp it from both sides. A rubber pad on the palm is where a bar pushed in too far stops.
  *
- * Drawn only: the physics holds what it grabs with a weld, and a hidden cylinder in models/arm.xml
- * carries the claw's mass and stands in for it in collisions. Built in the last link's frame (m): the
- * tool axis is z, the wrist face is at z = 0.06, the tool point (where a handle's bar has to be for a
- * grab) at z = 0.17, and a captured bar's middle ends up at the seat, z = 0.12. The fingers hinge
- * about axes along y, so they clasp a bar lying along y; `roll` turns them about the tool axis to
- * meet a bar lying some other way.
+ * Drawn only: the physics holds what it grabs with a weld, and hidden cylinders in models/arm.xml
+ * carry the claw's mass and stand in for it, and its palm, in collisions. Built in the last link's
+ * frame (m): the tool axis is z, the wrist face is at z = 0.06, the palm pad's face at 0.092, and the
+ * grab point, where a held bar's middle sits, at z = 0.12. The fingers hinge about axes along y, so
+ * they clasp a bar lying along y, across them, and nothing else: they don't turn to meet a bar.
  */
 
 /** Finger joint angles (degrees, base to tip; positive curls in): wide open, round a seated bar, and shut on nothing. */
@@ -32,26 +30,25 @@ const FINGERS = [
   { side: -1, y: -0.031 },
 ] as const;
 
-/** The lens, in the middle of the palm on the tool axis (link frame, m): the tool camera looks out from here. */
-export const LENS_Z = 0.0875;
+/** How far the fingers get, closing on a bar between them that isn't lined up, before it stops them (on `open`'s scale). */
+export const BUMP = 0.6;
+
+/** Whether a handle's bar is between the fingers, where closing them would hit it: from the palm to a little past the grab point, near the axis. */
+export function barInClaw(a: { along: number; lateralMiss: number } | null): boolean {
+  return !!a && a.along > -0.035 && a.along < 0.05 && a.lateralMiss < 0.05;
+}
 
 export interface ClawMaterials {
   /** The palm and the knuckles. */
   palm: THREE.Material;
   /** The finger segments. */
   finger: THREE.Material;
-  /** The grip pads inside the fingertips. */
+  /** The grip pads inside the fingertips, and on the palm. */
   pad: THREE.Material;
-  /** The lens's ring. */
-  trim: THREE.Material;
-  /** The lens. */
-  glass: THREE.Material;
 }
 
 export class Claw {
   readonly object = new THREE.Group();
-  /** What turns with `roll`: the fingers and their mounts. */
-  private readonly hand = new THREE.Group();
   private readonly fingers: { side: number; joints: THREE.Group[] }[] = [];
   private openness = 1;
 
@@ -65,15 +62,10 @@ export class Claw {
     };
     const along = (geometry: THREE.BufferGeometry) => geometry.rotateX(Math.PI / 2); // a cylinder's axis, y, to the tool's, z
 
-    // The palm: a round hub on the wrist face, the lens in its middle. The lens stops 2 cm short of
-    // where a captured bar's back ends up (z = 0.11).
+    // The palm: a round hub on the wrist face, and a rubber pad on it between the fingers, 1.8 cm
+    // short of where a held bar's middle sits. A bar pushed in further stops on the pad.
     add(this.object, along(new THREE.CylinderGeometry(0.056, 0.058, 0.024, 48)), m.palm, 0, 0, 0.072);
-    add(this.object, along(new THREE.CylinderGeometry(0.012, 0.012, 0.003, 32)), m.trim, 0, 0, 0.0855);
-    const lens = 0.0095; // the dome's radius where it meets the ring, and its height
-    const rise = 0.002;
-    const dome = (lens * lens + rise * rise) / (2 * rise);
-    add(this.object, along(new THREE.SphereGeometry(dome, 32, 4, 0, Math.PI * 2, 0, Math.asin(lens / dome))), m.glass, 0, 0, 0.087 + rise - dome);
-    this.object.add(this.hand);
+    add(this.object, new RoundedBoxGeometry(0.05, 0.08, 0.012, 2, 0.003), m.pad, 0, 0, 0.086);
 
     // Each finger: three segments, each on a joint that turns about y. A joint's group sits at the
     // joint, its segment running out along its z; turning a group by −side·angle curls the finger in
@@ -83,9 +75,9 @@ export class Claw {
     const pad = new RoundedBoxGeometry(0.004, WIDE - 0.005, SEGMENTS[2] - 0.012, 1, 0.0015);
     const mount = new THREE.BoxGeometry(0.02, WIDE + 0.002, 0.014);
     for (const { side, y } of FINGERS) {
-      add(this.hand, mount, m.palm, side * PIVOT.x, y, PIVOT.z - 0.007);
+      add(this.object, mount, m.palm, side * PIVOT.x, y, PIVOT.z - 0.007);
       const joints: THREE.Group[] = [];
-      let parent: THREE.Object3D = this.hand;
+      let parent: THREE.Object3D = this.object;
       SEGMENTS.forEach((length, i) => {
         const joint = new THREE.Group();
         if (i === 0) joint.position.set(side * PIVOT.x, y, PIVOT.z);
@@ -116,34 +108,15 @@ export class Claw {
     }
   }
 
-  /** The fingers' turn about the tool axis (rad): 0 clasps a bar lying along the tool's y. */
-  get roll(): number {
-    return this.hand.rotation.z;
-  }
-
-  set roll(value: number) {
-    this.hand.rotation.z = value;
-  }
 }
 
 /**
- * How far open the claw should be: wide while nothing's held, curling shut as the latch draws a bar
- * in (over its last 3 cm to the seat, so the fingertips close in front of it, never on it), and round
- * the bar once it's latched.
+ * How far open the claw should be: wide while nothing's held, curling shut as the fingers draw a bar
+ * onto the grab point (from wherever it was, up to 2 cm off, so the fingertips close round it, never
+ * on it), and round the bar once it's held.
  */
-export function clawTarget(state: 'open' | 'drawing' | 'latched', barToSeat: number): number {
+export function clawTarget(state: 'open' | 'drawing' | 'latched', barToGrip: number): number {
   if (state === 'latched') return GRIP;
   if (state === 'open') return 1;
-  return GRIP + (1 - GRIP) * THREE.MathUtils.smoothstep(barToSeat, 0.002, 0.03);
-}
-
-/**
- * The roll (rad) that lines the fingers' hinges up with a bar, `bar` being its direction in the
- * claw's frame; of the two that do, the one nearer `from`. Null when the bar points too nearly along
- * the tool axis to say.
- */
-export function clawRollFor(bar: readonly [number, number, number], from: number): number | null {
-  if (Math.hypot(bar[0], bar[1]) < 0.3) return null;
-  const roll = Math.atan2(-bar[0], bar[1]);
-  return roll + Math.PI * Math.round((from - roll) / Math.PI);
+  return GRIP + (1 - GRIP) * THREE.MathUtils.smoothstep(barToGrip, 0.002, 0.03);
 }

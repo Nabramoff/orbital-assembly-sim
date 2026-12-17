@@ -2,19 +2,27 @@ import type { MjData, MjModel, Mujoco } from './mujoco';
 import { requireId } from './servicer';
 import { mat3ToQuat, qangle, qconj, qexp, qmul, qnormalize, qrotate, readQuat, readV3, vadd, vclamp, vdot, vnorm, vscale, vsub, type Quat, type V3 } from '../math';
 
-/** How close, how square and how slow the approach must be for the latch to start closing. */
+/** How close, how square and how slow the approach must be for a grab (or a bay's latch) to take. */
 export interface CaptureEnvelope {
   /** Tool point to grapple point (m). */
   distance: number;
   /** Between the tool's axis and the pin's axis, pointing at each other (degrees). */
   angleDeg: number;
+  /** How far the claw is rolled from the bar lying across its fingers (degrees); unchecked if absent (a bay's latch has no bar). */
+  rollDeg?: number;
   /** Closing speed (m/s). */
   speed: number;
   /** Relative turn rate (degrees/s). */
   rateDeg: number;
 }
 
-export const CAPTURE_ENVELOPE: CaptureEnvelope = { distance: 0.04, angleDeg: 12, speed: 0.03, rateDeg: 3 };
+/**
+ * A grab takes only with the bar already in the claw: its middle within 2 cm of the grab point
+ * (between the fingers), the claw square to the handle and rolled so the bar lies across the
+ * fingers, and both nearly still against each other. Closing, the fingers centre the bar and square
+ * it up, no more than that.
+ */
+export const CAPTURE_ENVELOPE: CaptureEnvelope = { distance: 0.02, angleDeg: 8, rollDeg: 10, speed: 0.03, rateDeg: 3 };
 
 /**
  * How the tool lines up with a pin, measured: the envelope's four numbers (`speed` is the full
@@ -22,6 +30,11 @@ export const CAPTURE_ENVELOPE: CaptureEnvelope = { distance: 0.04, angleDeg: 12,
  * coach, the readouts and the message for a grab that can't happen all read this one snapshot.
  */
 export interface Approach extends CaptureEnvelope {
+  /**
+   * The roll that would lay the bar across the fingers (degrees, about the tool's axis; positive is
+   * clockwise as the tool camera sees it, O's way). Either way round will do, so it's never over 90°.
+   */
+  rollDeg: number;
   ready: boolean;
   /** Which grapple target this is (index into `Grapple.targets`). */
   target: number;
@@ -48,7 +61,7 @@ export interface Approach extends CaptureEnvelope {
   closing: number;
 }
 
-/** open: free · drawing: the arm is drawing a pin into the seat · latched: welded. */
+/** open: free · drawing: the claw is closing, the arm drawing the bar onto the grab point · latched: welded. */
 export type LatchState = 'open' | 'drawing' | 'latched';
 
 /** Something the end effector can grab: a grapple pin (site) and the weld that holds its body. */
@@ -59,14 +72,21 @@ export interface GrappleTarget {
   /** The body the weld holds (the payload or panel). */
   body: number;
   /**
-   * Keyed fixtures only accept the tool at one roll: the tool's orientation in the pin's frame.
-   * Unkeyed (null), the tool keeps whatever roll it captured at.
+   * The way the autopilot takes hold of it, of the two (`GRIPS`): the tool's orientation in the
+   * pin's frame. Null for no preference. A grab takes either way.
    */
   key: Quat | null;
 }
 
-/** Turns a frame half a turn about x, flipping z: the tool facing the pin. */
-const FLIP: Quat = [0, 1, 0, 0];
+/**
+ * The tool square on a handle, pointing down it with the bar lying across the fingers (along the
+ * tool's y): its orientation in the pin's frame. Tool x is −pin y, tool y −pin x, tool z −pin z. The
+ * claw holds a bar just as well the other way round, half a turn about its axis: the second.
+ */
+export const GRIPS: readonly [Quat, Quat] = [
+  [0, Math.SQRT1_2, -Math.SQRT1_2, 0],
+  [0, -Math.SQRT1_2, -Math.SQRT1_2, 0],
+];
 
 export interface GrappleSettings {
   /** Seated within this distance (m) and angle (rad), the weld closes. */
@@ -84,8 +104,8 @@ export interface GrappleSettings {
   drawLead: number;
 }
 
-/** The timeout allows for a keyed fixture's half-turn of the tool about the pin at 20°/s. */
-export const DEFAULT_GRAPPLE: GrappleSettings = { seatTolerance: 0.0015, seatAngle: 0.01, drawTimeout: 12, abortFactor: 1.6, drawLead: 0.3 };
+/** The draw-in is 2 cm and a few degrees at most, well under a second: the timeout is for a bar that gets away. */
+export const DEFAULT_GRAPPLE: GrappleSettings = { seatTolerance: 0.0015, seatAngle: 0.01, drawTimeout: 5, abortFactor: 1.6, drawLead: 0.3 };
 
 /** A prediction never moves a pose further than this (m, rad), however fast the measured motion. */
 export const PREDICTION_BOUND = { pos: 0.02, angle: (6 * Math.PI) / 180 };
@@ -131,14 +151,15 @@ export function findGrappleTargets(mj: Mujoco, model: MjModel): GrappleTarget[] 
 }
 
 /**
- * The claw end effector. Inside the capture envelope of a target, `capture` starts drawing in:
- * the arm steers the tool to the seated pose (the bar's middle at the seat, axes lined up, roll kept
- * as captured), following the handle as it drifts.
+ * The claw end effector. With a handle's bar inside the capture envelope, `capture` closes the
+ * fingers: the arm draws the tool onto the bar (its middle at the grab point, the claw square to it,
+ * the bar exactly across the fingers, whichever way round was nearer), following the handle as it
+ * drifts. That's a centimetre or two and a few degrees: the bar has to be in the claw already.
  *
  * The code still calls a target's grab handle its pin, after the fixture it replaced: the pin frame
  * is the handle's capture site, at the middle of its bar, z pointing up out of the handle and x along
- * the bar. Once seated, that target's weld switches on at the pose
- * the bodies are actually in, so it never has to drag anything into place.
+ * the bar. Once the bar is on the grab point, that target's weld switches on at the pose the bodies
+ * are actually in, so it never has to drag anything into place.
  *
  * That ordering matters. MuJoCo's weld pushes its two bodies at two slightly different points whenever
  * it's stretched, which adds a small torque to the whole system; easing the weld's target pose to pull
@@ -155,24 +176,21 @@ export class Grapple {
   /** The approach as it was measured when the last grab started: how gently it was taken. */
   captured: Approach | null = null;
   private readonly tool: number;
-  /** Tool point to seat, along the tool axis (m). */
-  private readonly seatDepth: number;
   private readonly vel;
-  /** The tool's orientation in the pin's frame once seated. */
-  private grip: Quat = FLIP;
+  /** The tool's orientation in the pin's frame once the bar is held: one of `GRIPS`. */
+  private grip: Quat = GRIPS[0];
   private drawStart = 0;
 
+  /** `tool` is the grab point's site. */
   constructor(
     private readonly mj: Mujoco,
     private readonly model: MjModel,
-    names: { tool: string; seat: string },
+    tool: string,
     private readonly envelope: CaptureEnvelope = CAPTURE_ENVELOPE,
     private readonly settings: GrappleSettings = DEFAULT_GRAPPLE,
   ) {
     this.targets = findGrappleTargets(mj, model);
-    this.tool = requireId(mj, model, 'mjOBJ_SITE', names.tool);
-    const seat = requireId(mj, model, 'mjOBJ_SITE', names.seat);
-    this.seatDepth = vnorm(vsub(readV3(model.site_pos, 3 * this.tool), readV3(model.site_pos, 3 * seat)));
+    this.tool = requireId(mj, model, 'mjOBJ_SITE', tool);
     this.vel = new mj.DoubleBuffer(6);
   }
 
@@ -195,24 +213,14 @@ export class Grapple {
     return best;
   }
 
-  /** Starts drawing in the nearest target, if the approach is inside the envelope. */
+  /** Closes the claw on the nearest handle, if its bar is inside the envelope. */
   capture(data: MjData): boolean {
     if (this.state !== 'open') return false;
     const a = this.approach(data);
     if (!a?.ready) return false;
-    const target = this.targets[a.target];
-    if (target.key) {
-      // Keyed: the tool turns about the round pin to the fixture's one accepted roll before the weld
-      // closes, so the part doesn't move.
-      this.grip = target.key;
-    } else {
-      // Unkeyed: keep the roll it was captured at, so the tool doesn't turn about its own axis.
-      const tool = this.sitePose(data, this.tool);
-      const pin = this.sitePose(data, target.fixture);
-      const pinInTool = qmul(qconj(qmul(tool.quat, FLIP)), pin.quat);
-      const roll = qnormalize([pinInTool[0], 0, 0, pinInTool[3]]); // twist about the tool axis
-      this.grip = qmul(qconj(roll), FLIP);
-    }
+    // Whichever way round the claw is nearer: the fingers close on the bar as it lies.
+    const inPin = qmul(qconj(a.pinQuat), a.toolQuat);
+    this.grip = qangle(inPin, GRIPS[0]) <= qangle(inPin, GRIPS[1]) ? GRIPS[0] : GRIPS[1];
     this.active = a.target;
     this.captured = a;
     this.drawStart = data.time;
@@ -221,7 +229,7 @@ export class Grapple {
   }
 
   /**
-   * Where the tool should head, while drawing in: seated on the pin as the pin will be `drawLead`
+   * Where the tool should head, while drawing in: holding the bar as the pin will be `drawLead`
    * seconds on, so the arm, which trails its target by about that much, meets it there rather than
    * chasing it. This is the only thing steering the arm while the grapple draws in. Needs current
    * positions and velocities.
@@ -230,11 +238,9 @@ export class Grapple {
     return this.seatedOn(predictPose(this.motion(data, this.active), this.settings.drawLead));
   }
 
-  /** The tool's pose with a pin at `pin` sitting in the seat (axes lined up, at the roll it was captured at). */
+  /** The tool's pose holding the bar of a pin at `pin`: its middle at the grab point, lying across the fingers. */
   private seatedOn(pin: { pos: V3; quat: Quat }): { pos: V3; quat: Quat } {
-    const quat = qmul(pin.quat, this.grip);
-    const pos = vsub(pin.pos, vscale(qrotate(pin.quat, [0, 0, 1]), this.seatDepth));
-    return { pos, quat };
+    return { pos: pin.pos, quat: qmul(pin.quat, this.grip) };
   }
 
   /**
@@ -250,7 +256,7 @@ export class Grapple {
   }
 
   /**
-   * While drawing in: latches once seated on the pin where it is now (not where it's predicted to
+   * While drawing in: latches once the bar is on the grab point where it is now (not where it's predicted to
    * be: the weld closes at the pose the bodies are actually in), or gives up after the timeout or if
    * the pin gets away. Needs current positions (velocities too, for the abort check).
    */
@@ -265,7 +271,7 @@ export class Grapple {
     }
     const a = this.approachTo(data, this.active);
     const loose = this.settings.abortFactor;
-    const lost = a.distance > this.envelope.distance * loose + this.seatDepth || a.angleDeg > this.envelope.angleDeg * loose;
+    const lost = a.distance > this.envelope.distance * loose || a.angleDeg > this.envelope.angleDeg * loose;
     if (lost || data.time - this.drawStart > this.settings.drawTimeout) this.reset();
   }
 
@@ -305,6 +311,12 @@ export class Grapple {
     const angleDeg = (Math.acos(Math.min(1, Math.max(-1, facing))) * 180) / Math.PI;
     const along = vdot(offset, axis);
     const lateral = vsub(offset, vscale(axis, along));
+    // The bar in the tool's frame, and the roll that would lay it along the tool's y, folded to ±90°.
+    const bar = qrotate(qconj(tool.quat), qrotate(pin.quat, [1, 0, 0]));
+    let roll = Math.atan2(-bar[0], bar[1]);
+    if (roll > Math.PI / 2) roll -= Math.PI;
+    else if (roll <= -Math.PI / 2) roll += Math.PI;
+    const rollDeg = (roll * 180) / Math.PI;
 
     // Velocities of the two points (angular, then linear; world frame).
     const site = this.mj.mjtObj.mjOBJ_SITE.value;
@@ -321,10 +333,11 @@ export class Grapple {
     const closing = vdot(relVelocity, toward);
 
     const e = this.envelope;
-    const ready = distance <= e.distance && angleDeg <= e.angleDeg && speed <= e.speed && rateDeg <= e.rateDeg;
+    const ready = distance <= e.distance && angleDeg <= e.angleDeg && (e.rollDeg === undefined || Math.abs(rollDeg) <= e.rollDeg) && speed <= e.speed && rateDeg <= e.rateDeg;
     return {
       distance,
       angleDeg,
+      rollDeg,
       speed,
       rateDeg,
       ready,

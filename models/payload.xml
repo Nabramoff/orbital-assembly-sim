@@ -8,11 +8,11 @@
   <body name="payload" pos="1.05 0.2 0.05">
     <freejoint name="payload"/>
     <geom name="payload" class="payload" type="box" size="0.15 0.15 0.15" mass="6"/>
-    <geom class="fixture_base" fromto="0 0 0.15 0 0 0.17" size="0.06" mass="0.2"/>
-    <geom class="grab_handle" fromto="-0.06 0 0.17 0.06 0 0.17" size="0.007" mass="0.02"/>
-    <geom class="grab_handle" fromto="-0.06 0 0.17 -0.06 0 0.275" size="0.007" mass="0.04"/>
-    <geom class="grab_handle" fromto="0.06 0 0.17 0.06 0 0.275" size="0.007" mass="0.04"/>
-    <geom class="grab_handle" fromto="-0.06 0 0.275 0.06 0 0.275" size="0.01" mass="0.05"/>
-    <site name="grapple" pos="0 0 0.275" size="0.01"/>
+    <geom class="fixture_base" fromto="0 0 0.15 0 0 0.17" size="0.09" mass="0.2"/>
+    <geom class="grab_handle" fromto="-0.08 0 0.17 0.08 0 0.17" size="0.007" mass="0.02"/>
+    <geom class="grab_handle" fromto="-0.08 0 0.17 -0.08 0 0.32" size="0.007" mass="0.04"/>
+    <geom class="grab_handle" fromto="0.08 0 0.17 0.08 0 0.32" size="0.007" mass="0.04"/>
+    <geom class="grab_handle" fromto="-0.08 0 0.32 0.08 0 0.32" size="0.01" mass="0.05"/>
+    <site name="grapple" pos="0 0 0.32" size="0.01"/>
   </body>
 </mujoco>

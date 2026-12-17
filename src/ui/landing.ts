@@ -11,7 +11,7 @@ const KEYS: [string, string][] = [
   ['F', 'steer along the tool'],
   ['H', 'wheel hold'],
   ['R', 'thrusters'],
-  ['C', 'cameras'],
+  ['C', 'tool camera'],
   ['M', 'this menu'],
   ['?', 'every control'],
 ];

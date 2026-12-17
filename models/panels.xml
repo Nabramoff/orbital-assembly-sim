@@ -8,9 +8,10 @@
         the same way. On a panel wider than tall, z would be the intermediate axis, and the same spin would
         start flipping the panel end over end within minutes (the Dzhanibekov, or tennis-racket,
         effect).
-      - The grab handle stands on a stalk 10 cm off the cell face, 6 cm below the top edge: a loop
-        12 cm wide, its bar across the panel (along x) 4.5 cm above the edge, where the claw takes
-        hold. "panelN_grapple" is the bar's middle, z up out of the handle and x along the bar. The
+      - The grab handle stands on a stalk 10 cm off the cell face, 10.5 cm below the top edge: a
+        loop 16 cm wide and 15 cm tall, its bar across the panel (along x) 4.5 cm above the edge,
+        where the claw takes hold. Wide enough for the claw's fingers to close through it, and tall
+        enough for them to clear the stalk. "panelN_grapple" is the bar's middle, z up out of the handle and x along the bar. The
         arm holds a panel from above, tool pointing down, which keeps both bays within easy reach and
         the tool clear of the bus's side while the panel goes in. The handle weighs what the pin and
         ball it replaced did, 50 g, with its mass in the same places, near enough.
@@ -22,11 +23,11 @@
     <freejoint name="panel1"/>
     <geom name="panel1" class="panel" size="0.3 0.0125 0.375" mass="2.4"/>
     <geom class="panel_cells" pos="0 0.0133 0" size="0.285 0.0008 0.36" mass="0.5"/>
-    <geom class="fixture_base" fromto="0 0.0125 0.315 0 0.1 0.315" size="0.02" mass="0.05"/>
-    <geom class="grab_handle" fromto="-0.06 0.1 0.315 0.06 0.1 0.315" size="0.007" mass="0.006"/>
-    <geom class="grab_handle" fromto="-0.06 0.1 0.315 -0.06 0.1 0.42" size="0.007" mass="0.012"/>
-    <geom class="grab_handle" fromto="0.06 0.1 0.315 0.06 0.1 0.42" size="0.007" mass="0.012"/>
-    <geom class="grab_handle" fromto="-0.06 0.1 0.42 0.06 0.1 0.42" size="0.01" mass="0.02"/>
+    <geom class="fixture_base" fromto="0 0.0125 0.27 0 0.1 0.27" size="0.02" mass="0.05"/>
+    <geom class="grab_handle" fromto="-0.08 0.1 0.27 0.08 0.1 0.27" size="0.007" mass="0.006"/>
+    <geom class="grab_handle" fromto="-0.08 0.1 0.27 -0.08 0.1 0.42" size="0.007" mass="0.012"/>
+    <geom class="grab_handle" fromto="0.08 0.1 0.27 0.08 0.1 0.42" size="0.007" mass="0.012"/>
+    <geom class="grab_handle" fromto="-0.08 0.1 0.42 0.08 0.1 0.42" size="0.01" mass="0.02"/>
     <geom class="panel_plug" pos="0 -0.0145 -0.2"/>
     <site name="panel1_grapple" pos="0 0.1 0.42" size="0.01"/>
     <site name="panel1_mount" pos="0 0 0" size="0.008"/>
@@ -35,11 +36,11 @@
     <freejoint name="panel2"/>
     <geom name="panel2" class="panel" size="0.3 0.0125 0.375" mass="2.4"/>
     <geom class="panel_cells" pos="0 0.0133 0" size="0.285 0.0008 0.36" mass="0.5"/>
-    <geom class="fixture_base" fromto="0 0.0125 0.315 0 0.1 0.315" size="0.02" mass="0.05"/>
-    <geom class="grab_handle" fromto="-0.06 0.1 0.315 0.06 0.1 0.315" size="0.007" mass="0.006"/>
-    <geom class="grab_handle" fromto="-0.06 0.1 0.315 -0.06 0.1 0.42" size="0.007" mass="0.012"/>
-    <geom class="grab_handle" fromto="0.06 0.1 0.315 0.06 0.1 0.42" size="0.007" mass="0.012"/>
-    <geom class="grab_handle" fromto="-0.06 0.1 0.42 0.06 0.1 0.42" size="0.01" mass="0.02"/>
+    <geom class="fixture_base" fromto="0 0.0125 0.27 0 0.1 0.27" size="0.02" mass="0.05"/>
+    <geom class="grab_handle" fromto="-0.08 0.1 0.27 0.08 0.1 0.27" size="0.007" mass="0.006"/>
+    <geom class="grab_handle" fromto="-0.08 0.1 0.27 -0.08 0.1 0.42" size="0.007" mass="0.012"/>
+    <geom class="grab_handle" fromto="0.08 0.1 0.27 0.08 0.1 0.42" size="0.007" mass="0.012"/>
+    <geom class="grab_handle" fromto="-0.08 0.1 0.42 0.08 0.1 0.42" size="0.01" mass="0.02"/>
     <geom class="panel_plug" pos="0 -0.0145 -0.2"/>
     <site name="panel2_grapple" pos="0 0.1 0.42" size="0.01"/>
     <site name="panel2_mount" pos="0 0 0" size="0.008"/>

@@ -1,6 +1,6 @@
 <!--
-  Mission 3: a tumbling satellite. A dead satellite (satellite.xml) turns slowly in front of the
-  servicer (servicer.xml). Match its spin with the arm, grab its pin, and bring both to rest.
+  Mission 2: a tumbling satellite. A dead satellite (satellite.xml) turns slowly in front of the
+  servicer (servicer.xml). Match its spin with the arm, grab its handle, and bring both to rest.
 
   Files: tumbler.xml (this) · satellite.xml · plus the servicer's servicer.xml, arm.xml,
   actuators.xml, defaults.xml and materials.xml.
@@ -37,7 +37,7 @@
       ctrl: arm servo targets j1..j7, wheel torques.
     -->
     <key name="ready"
-         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   1.05 0 -0.2 1 0 0 0"
+         qpos="0 0 0 1 0 0 0   0 0 0   0 0.7854 0 1.5708 0 0.7854 0   1.05 0 -0.15 1 0 0 0"
          qvel="0 0 0 0 0 0   0 0 0   0 0 0 0 0 0 0   0 0 0 0 0 0.0698132"
          ctrl="0 0.7854 0 1.5708 0 0.7854 0   0 0 0"/>
   </keyframe>

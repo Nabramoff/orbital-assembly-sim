@@ -19,7 +19,7 @@ export interface LineUp {
 }
 
 export type LineUpKind = 'pin' | 'bay';
-export type LimitKey = 'range' | 'angle' | 'speed' | 'spin';
+export type LimitKey = 'range' | 'angle' | 'roll' | 'speed' | 'spin';
 
 /** One limit, as checked: the measured value and the most allowed (m, °, m/s, °/s). */
 export interface LimitCheck {
@@ -72,11 +72,15 @@ export interface Scope {
   lateral: number;
   along: number;
   distance: number;
-  /** Bay only: the turn still needed about the way in (°, clockwise looking in is positive). */
-  rollDeg: number | null;
-  /** Range, angle, speed and spin, in that order, against the limits. */
+  /**
+   * The turn still needed about the way in (°, clockwise as seen looking in is positive): for a bay,
+   * the held panel's; for a pin, the claw's, to lay the bar across its fingers (as the tool camera
+   * sees it, O's way).
+   */
+  rollDeg: number;
+  /** Range, angle, roll (a pin's only), speed and spin, in that order, against the limits. */
   checks: LimitCheck[];
-  /** All four inside: exactly the grapple's (or the latch's) own test. */
+  /** All inside: exactly the grapple's (or the latch's) own test. */
   ready: boolean;
   /**
    * The grab or the latch has it: the grapple is drawing the pin in, or the bay latch is seating
@@ -122,10 +126,12 @@ export function measureLineUp(s: Session): LineUp {
   return { approach, alignment, scope };
 }
 
-function checks(e: CaptureEnvelope, distance: number, angleDeg: number, speed: number, rateDeg: number): LimitCheck[] {
+function checks(e: CaptureEnvelope, distance: number, angleDeg: number, rollDeg: number, speed: number, rateDeg: number): LimitCheck[] {
+  const roll = Math.abs(rollDeg);
   return [
     { key: 'range', value: distance, limit: e.distance, ok: distance <= e.distance },
     { key: 'angle', value: angleDeg, limit: e.angleDeg, ok: angleDeg <= e.angleDeg },
+    ...(e.rollDeg === undefined ? [] : [{ key: 'roll' as const, value: roll, limit: e.rollDeg, ok: roll <= e.rollDeg }]),
     { key: 'speed', value: speed, limit: e.speed, ok: speed <= e.speed },
     { key: 'spin', value: rateDeg, limit: e.rateDeg, ok: rateDeg <= e.rateDeg },
   ];
@@ -136,7 +142,18 @@ function pinScope(s: Session, a: Approach): Scope {
   const axes = toolAxes(a.toolQuat);
   const rel = inAxes(axes, a.offset);
   const body = s.grapple.targets[a.target].body;
-  const stop = estimateStop(s, NO_GRIP, { pos: a.toolPos, quat: a.toolQuat }, { pos: a.pinPos, quat: a.pinQuat }, a.pinVelocity, a.pinSpin, readV3(s.data.xipos, 3 * body), (tool) => toolAxes(tool.quat));
+  const tool: Pose = { pos: a.toolPos, quat: a.toolQuat };
+  const pin: Pose = { pos: a.pinPos, quat: a.pinQuat };
+  const com = readV3(s.data.xipos, 3 * body);
+  const m = s.match;
+  let stop: StopEstimate;
+  if (m?.engaged && m.relative && m.target === a.target) {
+    // Match Rotation carries the command round with the pin, so the tool comes to rest on the
+    // command wherever the pin has got to: relative to the pin, that's where it is now.
+    const command = compose(pin, m.relative);
+    const settle = estimateStop(s, NO_GRIP, tool, pin, [0, 0, 0], [0, 0, 0], com, (t) => toolAxes(t.quat));
+    stop = { ...settle, rel: inAxes(toolAxes(command.quat), vsub(a.pinPos, command.pos)) };
+  } else stop = estimateStop(s, NO_GRIP, tool, pin, a.pinVelocity, a.pinSpin, com, (t) => toolAxes(t.quat));
   return {
     kind: 'pin',
     index: a.target,
@@ -145,8 +162,8 @@ function pinScope(s: Session, a: Approach): Scope {
     lateral: a.lateralMiss,
     along: a.along,
     distance: a.distance,
-    rollDeg: null,
-    checks: checks(env, a.distance, a.angleDeg, a.speed, a.rateDeg),
+    rollDeg: a.rollDeg,
+    checks: checks(env, a.distance, a.angleDeg, a.rollDeg, a.speed, a.rateDeg),
     ready: a.ready,
     engaged: s.grapple.state === 'drawing',
     closing: a.closing,
@@ -174,7 +191,7 @@ function bayScope(s: Session, al: BayAlignment): Scope {
     along: rel[2],
     distance: al.distance,
     rollDeg: (vdot(turn, axes.forward) * 180) / Math.PI,
-    checks: checks(latch, al.distance, al.angleDeg, al.speed, al.rateDeg),
+    checks: checks(latch, al.distance, al.angleDeg, 0, al.speed, al.rateDeg),
     ready: al.ready,
     engaged: s.assembly!.phase === 'seating',
     closing: al.closing,

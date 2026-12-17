@@ -98,7 +98,7 @@ function coachIn(player: Player, until: (cue: Cue, lu: LineUp) => boolean, limit
   return null;
 }
 
-/** Coached in to the pin until Space would grab, then let go and settled: about 3.2 cm out. */
+/** Coached in to the pin until Space would grab, then let go and settled: about 1.4 cm out. */
 function readyAtPin(player: Player): void {
   expect(coachIn(player, (cue) => cue.step === 'grab')).not.toBeNull();
   player.press([]);
@@ -137,29 +137,30 @@ describe('approach instrument: at the pin', () => {
     expect(v.mark.x).toBeGreaterThan(-0.96);
     expect(Math.abs(v.mark.y)).toBeLessThan(0.1);
     expect(v.mark).toMatchObject({ edge: false, behind: false });
-    // The ring is the 4 cm limit at zero depth.
-    expect(v.ring).toBeCloseTo(0.5, 9);
-    expect(v.ringLabel).toBe('4 cm');
+    // The ring is the 2 cm limit at zero depth.
+    expect(v.ring).toBeCloseTo(0.25, 9);
+    expect(v.ringLabel).toBe('2 cm');
     expect(v.rows.map((r) => [r.key, r.ok])).toEqual([
       ['range', false],
       ['angle', true],
+      ['roll', true],
       ['speed', true],
       ['spin', true],
     ]);
     expect(v.rows[0].value).toMatch(/^2[4-7] cm$/);
-    expect(v.rows[0].limit).toBe('≤ 4 cm');
+    expect(v.rows[0].limit).toBe('≤ 2 cm');
     expect(v.closing.text).toBe('Holding the gap');
     expect(v.stop.text).toBe('stopped');
     expect(refusal(sc)[0]).toBe('Too far to grab');
   });
 
-  it('at about 3.2 cm with every limit inside: Space, exactly when the grapple would take it', () => {
+  it('at about 1.4 cm with every limit inside: Space, exactly when the grapple would take it', () => {
     const player = startQuick();
     readyAtPin(player);
     const lu = look();
     const sc = lu.scope!;
-    expect(sc.distance).toBeGreaterThan(0.027);
-    expect(sc.distance).toBeLessThan(0.036);
+    expect(sc.distance).toBeGreaterThan(0.009);
+    expect(sc.distance).toBeLessThan(0.018);
     expect(failing(lu)).toEqual([]);
     expect(sc.ready).toBe(true);
     expect(sc.ready).toBe(lu.approach!.ready);
@@ -201,18 +202,20 @@ describe('approach instrument: at the pin', () => {
 
   it('a fast pass sideways: speed fails though the gap is holding (closing rate apart from speed)', () => {
     const player = startQuick();
-    // Straight in along the tool, slowly, to 3.5 cm out, the pin still 6.5 cm to the left.
+    // Straight in along the tool, slowly, to 1.5 cm out, the pin still 6.5 cm to the left: the bar
+    // just in front of the claw, the grab point over it but well off its middle.
     player.press(['ShiftLeft', 'KeyW']);
     let lu = look();
-    for (let i = 0; i < 30_000 && lu.approach!.along > 0.042; i++) {
+    for (let i = 0; i < 30_000 && lu.approach!.along > 0.025; i++) {
       s.step();
       if (i % 20 === 0) lu = look();
     }
     player.press([]);
     steps(2);
     lu = look();
-    expect(lu.approach!.along).toBeGreaterThan(0.03);
-    expect(lu.approach!.along).toBeLessThan(0.042);
+    expect(lu.approach!.along).toBeGreaterThan(0.01);
+    expect(lu.approach!.along).toBeLessThan(0.02);
+    expect(failing(lu)).toEqual(['range']);
     // Then across the pin's line at full speed. Where it crosses, the gap is all straight ahead.
     player.press(['KeyA']);
     let best: LineUp | null = null;
@@ -242,16 +245,25 @@ describe('approach instrument: at the pin', () => {
 
   it('past the pin: marks it behind and says to back off along the tool', () => {
     const player = startQuick(0.5);
-    // Straight along the tool, 7 cm off the line, until the pin is 3 cm behind.
-    const forward = steerBasis('tool', s.target.quat, CAMERA).forward;
-    s.jog = { linear: vscale(forward, 0.02), angular: [0, 0, 0] };
+    // Down 8 cm, away from the panel, so the bar clears the palm (it passes over it in the tool
+    // camera), then straight along the tool until the pin is 3 cm behind the grab point.
+    player.press(['ShiftLeft', 'KeyQ']);
+    steps(4);
+    player.press([]);
+    steps(1.5);
+    const basis = steerBasis('tool', s.target.quat, CAMERA);
+    expect(vdot(look().approach!.lateral, basis.up)).toBeGreaterThan(0.075);
+    s.jog = { linear: vscale(basis.forward, 0.02), angular: [0, 0, 0] };
     let lu = look();
+    let contacts = 0;
     for (let i = 0; i < 20_000 && lu.approach!.along > -0.03; i++) {
       s.step();
+      contacts = Math.max(contacts, data.ncon);
       if (i % 20 === 0) lu = look();
     }
     player.press([]);
     steps(1.5);
+    expect(contacts).toBe(0);
     lu = look();
     const sc = lu.scope!;
     expect(sc.along).toBeLessThan(-0.02);

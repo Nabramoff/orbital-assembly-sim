@@ -14,19 +14,19 @@ import { measureLineUp, type LineUp } from './sim/lineUp';
 import { LEO_400 } from './sim/orbit';
 import type { MissionState } from './sim/mission';
 import { Autopilot, panelLegs, type Motion } from './sim/autopilot';
-import { mat3ToQuat, qrotate, readV3, vadd, vcross, vlerp, vnorm, vscale, vsub, type V3 } from './math';
+import { readV3, vnorm, vscale, vsub, type V3 } from './math';
 import { inBasis, jogFor, MOVE_SPEED, steerBasis, TURN_SPEED, type SteerFrame } from './control/steering';
 import { DEFAULT_ATTITUDE } from './control/attitude';
 import { MATCH } from './control/matchRotation';
 import { createView, mainCameraOnly } from './render/view';
 import { hardwareMaterials } from './render/materials';
 import { BodyMirror } from './render/bodies';
-import { Claw, clawRollFor, clawTarget, LENS_Z } from './render/claw';
+import { barInClaw, BUMP, Claw, clawTarget } from './render/claw';
 import { AmbientMusic, musicPreference, saveMusicPreference } from './audio/music';
 import { boxGhost } from './render/ghost';
 import { SlotGhost, type SlotLevel } from './render/slotGhost';
 import { TargetGhost } from './render/target';
-import { Boresight, SideCam } from './render/toolCam';
+import { WristCamera } from './render/toolCam';
 import { ApproachLine, type ApproachLevel } from './render/approachLine';
 import { Plumes } from './render/plumes';
 import { lastMission, missionById, missionFromUrl, missionUrl, playable, setLastMission, type MissionSpec } from './missions';
@@ -39,6 +39,7 @@ import { EndCard, type EndCardContent } from './ui/endCard';
 import { ScreenLabels } from './ui/labels';
 import { Callout, Help, Panel, Toast, fixed, sci, type Tone } from './ui/panels';
 import { Level1Tutor, type Level1App } from './tutor/level1';
+import type { Spot } from './tutor/training';
 import { TumblerGuide, type TumblerApp } from './tutor/tumbler';
 
 /** What the URL asks for: `?mission=training`, `solar` or `tumbler`. With nothing, the landing page opens over Mission 1. */
@@ -65,6 +66,9 @@ const ZERO: V3 = [0, 0, 0];
 const LANDING_SPIN = 0.3;
 
 type Section = { title: string; keys: [string, string][] };
+/** What has to hold for Space to take a handle. */
+const grabRule = (against: string) =>
+  `Space, with the bar between the fingers: within ${CAPTURE_ENVELOPE.distance * 100} cm of the grab point, ${CAPTURE_ENVELOPE.angleDeg}° of square and ${CAPTURE_ENVELOPE.rollDeg}° of lying across them, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s${against}`;
 /** Every control, and the mission's rules: Mission 2 adds Match Rotation (Y). */
 const helpFor = (tumbling: boolean): Section[] => [
   {
@@ -95,7 +99,7 @@ const helpFor = (tumbling: boolean): Section[] => [
   {
     title: 'View and game',
     keys: [
-      ['C', 'camera insets'],
+      ['C', 'tool camera on or off'],
       ['G', 'tips on or off'],
       ['N', 'sandbox: nothing fails or scores'],
       ['P', 'pause'],
@@ -110,7 +114,7 @@ const helpFor = (tumbling: boolean): Section[] => [
         title: 'Mission 2',
         keys: [
           ['Match', `Y, within ${MATCH.range * 100} cm of the handle: the tool moves with it. Tracking isn’t a grab`],
-          ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the handle, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s against it`],
+          ['Grab', grabRule(' against it')],
           ['Win', 'hold on until both spacecraft turn under 0.5°/s for 5 s: the wheels (H) take up its spin'],
           ['Fail', 'hit anything faster than 5 cm/s'],
           ['Score', 'quicker, steadier, less energy and fuel'],
@@ -119,7 +123,7 @@ const helpFor = (tumbling: boolean): Section[] => [
     : {
         title: 'Mission 1',
         keys: [
-          ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the handle, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s`],
+          ['Grab', grabRule('')],
           ['Latch', `by itself, within ${LEVEL1.latch.distance * 100} cm and ${LEVEL1.latch.angleDeg}° of the bay, under ${LEVEL1.latch.speed * 100} cm/s and ${LEVEL1.latch.rateDeg}°/s`],
           ['Fail', 'hit anything faster than 5 cm/s'],
           ['Score', 'quicker, steadier, less energy and fuel'],
@@ -237,27 +241,24 @@ async function main(): Promise<void> {
   view.scene.add(bodies.root);
   for (const name of ['bus', 'link7']) bodies.group(name).children.filter((c) => c.type === 'LineSegments').forEach(mainCameraOnly);
   // The end effector, on the last link: drawn here, its fingers open or shut by the grapple's state.
-  const claw = new Claw({
-    palm: materials.anodized_dark,
-    finger: materials.paint_white,
-    pad: materials.grip_pad,
-    trim: materials.anodized_dark,
-    glass: materials.lens_glass,
-  });
+  const claw = new Claw({ palm: materials.anodized_dark, finger: materials.paint_white, pad: materials.grip_pad });
   bodies.group('link7').add(claw.object);
-  const link7 = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY.value, 'link7');
   bodies.showFrames = false;
   const busGhost = boxGhost(servicer.busHalfSize);
   view.scene.add(busGhost);
   mainCameraOnly(busGhost);
   let outline = true;
   const target = new TargetGhost(view.camera, view.renderer.domElement, view.scene, view.controls);
-  const boresight = new Boresight(bodies.group('link7'), readV3(model.site_pos, 3 * servicer.toolSite), LENS_Z);
-  const sideCam = new SideCam();
+  // The tool camera, on the wrist.
+  const boresight = new WristCamera(bodies.group('link7'), readV3(model.site_pos, 3 * servicer.toolSite), {
+    body: materials.anodized_dark,
+    trim: materials.paint_white,
+    glass: materials.lens_glass,
+  });
+  bodies.group('link7').add(boresight.object);
   const insets = {
     views: document.getElementById('views')!,
     boresight: document.getElementById('boresight')!,
-    side: document.getElementById('sidecam')!,
   };
   /** Phones: the insets stack under the panels, and a tap on one enlarges them. */
   const narrow = window.matchMedia('(max-width: 720px)');
@@ -371,7 +372,8 @@ async function main(): Promise<void> {
   /** The player wants the drag handles (T); they're hidden anyway while the autopilot flies. */
   let handlesWanted = true;
   let steer: SteerFrame = 'view';
-  let cams: 'both' | 'boresight' | 'off' = window.matchMedia('(max-width: 720px)').matches ? 'boresight' : 'both';
+  /** The tool camera's inset is up (C). */
+  let toolCam = true;
   /** This frame's reading of what's being lined up: the coach, the instrument and a refused grab's message all use it. */
   let lastLook: LineUp = { approach: null, alignment: null, scope: null };
   let warp = 1;
@@ -381,6 +383,8 @@ async function main(): Promise<void> {
   let lastGrip: LatchState = 'open';
   /** When a grab last came up empty (ms): the claw snaps shut on nothing, then opens again. */
   let missAt = -Infinity;
+  /** How far it snaps: shut, or only as far as a bar between the fingers lets it. */
+  let missTo = 0;
 
   /** The run is over (complete or failed): the arm no longer takes orders. */
   const runOver = () => mission.state !== 'running';
@@ -396,6 +400,8 @@ async function main(): Promise<void> {
     setHold: (on) => setHold(on),
     setRcs: (on) => setRcs(on),
     flash: (code) => keycaps.flash(code, 900),
+    spotlight: (spot) => spotlight(spot),
+    grab: () => grab(false),
     say: (text, tone, ms) => toast.say(text, tone, ms),
     get warp() {
       return warp;
@@ -495,9 +501,10 @@ async function main(): Promise<void> {
     keycaps.setOn('KeyY', false);
   };
 
-  const grab = () => {
+  /** Space: grab, or let go. A player's press takes the arm from the training's autopilot; the autopilot's own doesn't. */
+  const grab = (byPlayer = true) => {
     if (runOver() || endCard.open) return;
-    tutor?.takeOver();
+    if (byPlayer) tutor?.takeOver();
     const result = session.grab();
     if (result === 'drawing') {
       callout.hide();
@@ -506,8 +513,10 @@ async function main(): Promise<void> {
     } else if (result === 'released') toast.say('Released.');
     else if (result === 'busy') toast.say(assembly?.phase === 'seating' ? 'The bay latch has it.' : 'Still drawing in.');
     else {
-      // The claw snaps shut anyway, on nothing, and the callout says why.
+      // The claw snaps shut anyway, on nothing (or onto a bar it can't take, which stops it), and
+      // the callout says why.
       missAt = performance.now();
+      missTo = barInClaw(lastLook.approach) ? BUMP : 0;
       // Why, from the reading the instrument shows (the state hasn't moved since it was taken).
       callout.show(...refusal(lastLook.scope));
       placeCallout();
@@ -540,13 +549,12 @@ async function main(): Promise<void> {
     setSteer(steer === 'view' ? 'tool' : 'view');
     toast.say(steer === 'tool' ? 'Steering along the tool: W moves straight down its axis.' : 'Steering by your view.');
   };
-  const setCams = (mode: typeof cams) => {
-    cams = mode;
-    insets.boresight.hidden = mode === 'off';
-    insets.side.hidden = mode !== 'both';
-    keycaps.setOn('KeyC', mode !== 'off');
+  const setToolCam = (on: boolean) => {
+    toolCam = on;
+    insets.boresight.hidden = !on;
+    keycaps.setOn('KeyC', on);
   };
-  const cycleCams = () => setCams(cams === 'both' ? 'boresight' : cams === 'boresight' ? 'off' : 'both');
+  const toggleToolCam = () => setToolCam(!toolCam);
   const toggleFine = () => {
     keys.fineLock = !keys.fineLock;
     keycaps.setOn('ShiftLeft', keys.fineLock);
@@ -623,7 +631,7 @@ async function main(): Promise<void> {
     ...(session.match ? [{ code: 'KeyY', label: 'Y', text: 'match spin', title: 'Match Rotation: the tool moves with a turning handle (Y)', onPress: toggleMatch }] : []),
     { code: 'KeyH', label: 'H', text: 'wheels', title: 'Wheel hold on or off (H)', onPress: toggleHold },
     { code: 'KeyR', label: 'R', text: 'thrusters', title: 'Thrusters on or off (R)', onPress: toggleRcs },
-    { code: 'KeyC', label: 'C', text: 'cameras', title: 'Camera insets: both, tool camera only, none (C)', onPress: cycleCams },
+    { code: 'KeyC', label: 'C', text: 'camera', title: 'Tool camera on or off (C)', onPress: toggleToolCam },
     { code: 'KeyG', label: 'G', text: 'tips', title: 'Tips on or off (G)', onPress: toggleTips },
     { code: 'KeyV', label: 'V', text: 'music', title: 'Ambient music on or off (V)', onPress: toggleMusic },
     { code: 'KeyP', label: 'P', text: 'pause', title: 'Pause or resume (P)', onPress: togglePause },
@@ -639,7 +647,26 @@ async function main(): Promise<void> {
   setHold(attitude.enabled);
   setRcs(rcs.enabled);
   setSteer('view');
-  setCams(cams);
+  setToolCam(toolCam);
+
+  /** What the training's card is about, glowing on screen: a block of keys, a panel, the tool camera. */
+  let spotted: HTMLElement | null = null;
+  const spotlight = (spot: Spot | null) => {
+    const element: HTMLElement | null =
+      spot === 'move' || spot === 'turn'
+        ? (keycaps.cluster(spot) ?? null)
+        : spot === 'attitude'
+          ? attitudePanel.element
+          : spot === 'camera'
+            ? insets.boresight
+            : spot === 'instrument'
+              ? instrument.element
+              : null;
+    if (element === spotted) return;
+    spotted?.classList.remove('spot');
+    spotted = element;
+    spotted?.classList.add('spot');
+  };
   keycaps.setOn('KeyG', true);
   keycaps.setOn('KeyV', musicOn);
   showMusic.push((on) => keycaps.setOn('KeyV', on));
@@ -714,7 +741,9 @@ async function main(): Promise<void> {
           ? 'The autopilot fitted both panels. Now try Mission 1 yourself.'
           : byAutopilot > 0
             ? `The autopilot fitted panel 1, and you fitted panel 2.${training ? ' Ready for Mission 1?' : ''}`
-            : 'Both panels are in, and the servicer has power again.'
+            : training
+              ? 'You fitted both panels. Ready for Mission 1?'
+              : 'Both panels are in, and the servicer has power again.'
         : `${capitalize(mission.failure ?? 'the run ended')}.`,
       score: complete && scored ? mission.score().toLocaleString('en-US') : null,
       rows: [
@@ -773,7 +802,7 @@ async function main(): Promise<void> {
     else if (event.code === 'KeyR') toggleRcs();
     else if (event.code === 'KeyF') toggleSteer();
     else if (event.code === 'KeyY' && session.match) toggleMatch();
-    else if (event.code === 'KeyC') cycleCams();
+    else if (event.code === 'KeyC') toggleToolCam();
     else if (event.code === 'KeyX') toggleXray();
     else if (event.code === 'KeyT') toggleHandles();
     else if (event.code === 'KeyZ') toggleOrbit();
@@ -789,7 +818,7 @@ async function main(): Promise<void> {
   });
 
   // Debug handle for poking at the sim from the console.
-  Object.assign(window, { sim: { mj, model, data, session, view, tutor, guide, tumbler, landing, music, measure: () => measureMomentum(mj, model, data) } });
+  Object.assign(window, { sim: { mj, model, data, session, view, tutor, guide, tumbler, landing, music, toolCam: boresight, measure: () => measureMomentum(mj, model, data) } });
 
   // ---- Loop
   const focus = new THREE.Vector3();
@@ -833,6 +862,8 @@ async function main(): Promise<void> {
   /** Toasts as things are caught (and, in Mission 1, go in), and the end card when the run is over. */
   const noticeEvents = () => {
     if (grapple.state !== lastGrip) {
+      // The autopilot's Space lights up as the claw closes, like the keys it steers with.
+      if (grapple.state === 'drawing' && tutor?.stage === 'watch') keycaps.flash('Space', 900);
       if (grapple.state === 'latched' && lastGrip === 'drawing') {
         if (tumbler) toast.say('Got it! Now bring both spacecraft to rest.', 'good', 5000);
         else if (assembly && tutor?.stage !== 'watch') toast.say(`Got ${theTarget(grapple.active)}.`, 'good');
@@ -1080,8 +1111,8 @@ async function main(): Promise<void> {
     if (!callout.visible) return;
     const ceiling = top.getBoundingClientRect().bottom + 12;
     const camera = view.camera;
-    const at = calloutAt.fromArray(readV3(data.site_xpos, 3 * servicer.seatSite));
-    // The open claw reaches about 11 cm from the seat: that far on screen, and a little more.
+    const at = calloutAt.fromArray(readV3(data.site_xpos, 3 * servicer.toolSite));
+    // The open claw reaches about 11 cm from the grab point: that far on screen, and a little more.
     const up = calloutUp.set(0, 0.11, 0).applyQuaternion(camera.quaternion).add(at).project(camera);
     at.project(camera);
     if (at.z > 1) return callout.place(null, ceiling); // behind the camera
@@ -1089,42 +1120,6 @@ async function main(): Promise<void> {
     const h = window.innerHeight;
     const clear = Math.max(40, Math.hypot(((up.x - at.x) * w) / 2, ((up.y - at.y) * h) / 2) + 24);
     callout.place({ x: ((at.x + 1) / 2) * w, y: ((1 - at.y) / 2) * h, clear }, ceiling);
-  };
-
-  /**
-   * The side view: square to whatever is being lined up, and to the main view, so it shows the
-   * distance the main view can't. Lining up a grab, the pin's axis is up the picture; carrying a
-   * panel, the view is from in front of the bus, along the bay's side.
-   */
-  const placeSideCam = (approach: Approach | null) => {
-    const cam = view.camera.position;
-    const eyeFrom = (mid: V3, axis: V3, distance: number): V3 => {
-      let side = vcross(axis, vsub([cam.x, cam.y, cam.z], mid));
-      if (vnorm(side) < 1e-6) side = vcross(axis, [1, 0, 0]);
-      return vadd(mid, vscale(side, distance / vnorm(side)));
-    };
-    const frames = assembly?.bayFrames(data);
-    if (frames) {
-      const busQuat = attitude.busQuat(data);
-      const front = qrotate(busQuat, [1, 0, 0]);
-      const up = qrotate(busQuat, [0, 0, 1]);
-      const out = qrotate(frames.bay.quat, [0, 1, 0]);
-      const mid = vlerp(frames.mount.pos, frames.bay.pos, 0.5);
-      const gap = vnorm(vsub(frames.mount.pos, frames.bay.pos));
-      const eye = vadd(vadd(vadd(mid, vscale(front, 1.5 + gap)), vscale(up, 0.25)), vscale(out, 0.15));
-      sideCam.look(eye, vadd(mid, vscale(out, 0.1)), up);
-      return;
-    }
-    const tool = readV3(data.site_xpos, 3 * servicer.toolSite);
-    if (approach && approach.distance < 0.8) {
-      const fixture = grapple.targets[approach.target].fixture;
-      const pin = readV3(data.site_xpos, 3 * fixture);
-      const axis = qrotate(mat3ToQuat(data.site_xmat, 9 * fixture), [0, 0, 1]);
-      const mid = vlerp(tool, pin, 0.5);
-      sideCam.look(eyeFrom(mid, axis, Math.max(0.55, approach.distance * 1.6)), mid, axis);
-      return;
-    }
-    sideCam.look(eyeFrom(tool, [0, 0, 1], 1.4), tool, [0, 0, 1]);
   };
 
   /** The approach instrument: open near a handle or bay, with the coach's next step whether the card is up or not. */
@@ -1137,7 +1132,32 @@ async function main(): Promise<void> {
     const short = sc?.kind === 'pin' ? `Handle ${targetName(sc.index).match(/\d+/)?.[0] ?? ''}`.trim() : title;
     const match = session.match && grapple.state === 'open' ? session.match.state : null;
     instrument.update(sc && show ? instrumentView(sc, title, steer, tutor?.next ?? guide?.next ?? null, short, match) : null, sc?.distance ?? null);
-    insets.views.classList.toggle('scope-open', show && instrument.fold.open);
+  };
+
+  /**
+   * The crosshair goes where the grab point is in the tool camera's picture, and a dashed line from
+   * it along the tool's axis, out to where the axis heads: the camera's off the axis, so the grab
+   * point is off the middle of its picture, and a handle straight ahead sits on that line.
+   */
+  const toolAxis = insets.boresight.querySelector<HTMLElement>('.tool-axis')!;
+  let aimKey = '';
+  const placeCrosshair = () => {
+    const w = insets.boresight.clientWidth;
+    const h = insets.boresight.clientHeight;
+    const aim = boresight.aim();
+    const ahead = boresight.ahead();
+    const key = [w, h, aim.x, aim.y, ahead.x, ahead.y].map((v) => v.toFixed(4)).join('|');
+    if (key === aimKey) return;
+    aimKey = key;
+    insets.boresight.style.setProperty('--aim-x', `${(aim.x * 100).toFixed(2)}%`);
+    insets.boresight.style.setProperty('--aim-y', `${(aim.y * 100).toFixed(2)}%`);
+    // The line starts clear of the crosshair's ring.
+    const dx = (ahead.x - aim.x) * w;
+    const dy = (ahead.y - aim.y) * h;
+    const length = Math.hypot(dx, dy);
+    const gap = Math.min(length, 26);
+    toolAxis.style.width = `${Math.max(0, length - gap).toFixed(1)}px`;
+    toolAxis.style.transform = `rotate(${Math.atan2(dy, dx).toFixed(4)}rad) translateX(${gap}px)`;
   };
 
   const markAt = new THREE.Vector3();
@@ -1208,22 +1228,13 @@ async function main(): Promise<void> {
     updateInstrument(look);
 
     bodies.sync(data);
-    // The claw curls shut (about 0.4 s end to end) as the latch draws a handle's bar in. A grab that
-    // wasn't allowed snaps it shut on nothing, three times as fast, and it opens again.
-    const barToSeat = grapple.state === 'drawing' ? vnorm(vsub(readV3(data.site_xpos, 3 * grapple.targets[grapple.active].fixture), readV3(data.site_xpos, 3 * servicer.seatSite))) : 0;
+    // The claw curls shut as the fingers draw a handle's bar onto the grab point. A grab that wasn't
+    // allowed snaps it shut on nothing, three times as fast, and it opens again; with a bar between
+    // the fingers but not lined up, they only get halfway before it stops them.
+    const barToGrip = grapple.state === 'drawing' ? vnorm(vsub(readV3(data.site_xpos, 3 * grapple.targets[grapple.active].fixture), toolPos)) : 0;
     const snapping = grapple.state === 'open' && now - missAt < 260;
     const swing = (snapping ? 7.5 : 2.5) * elapsed;
-    claw.open += THREE.MathUtils.clamp((snapping ? 0 : clawTarget(grapple.state, barToSeat)) - claw.open, -swing, swing);
-    // Near a handle, drawing one in or holding it, the fingers turn to lie across its bar (the
-    // handle's x axis); otherwise they turn back square. Only drawn: the tool itself doesn't roll.
-    const handle = grapple.state !== 'open' ? grapple.active : approach && approach.distance < 0.15 ? approach.target : -1;
-    let rollTo = Math.PI * Math.round(claw.roll / Math.PI);
-    if (handle >= 0) {
-      const [m, w, k, b] = [data.site_xmat, data.xmat, 9 * grapple.targets[handle].fixture, 9 * link7];
-      const bar: V3 = [m[k], m[k + 3], m[k + 6]];
-      rollTo = clawRollFor([0, 1, 2].map((c) => w[b + c] * bar[0] + w[b + 3 + c] * bar[1] + w[b + 6 + c] * bar[2]) as V3, claw.roll) ?? claw.roll;
-    }
-    claw.roll += THREE.MathUtils.clamp(rollTo - claw.roll, -6 * elapsed, 6 * elapsed);
+    claw.open += THREE.MathUtils.clamp((snapping ? missTo : clawTarget(grapple.state, barToGrip)) - claw.open, -swing, swing);
     target.show(session.target);
     target.highlight(guidingToPin() ? now / 1000 : null);
     target.object.visible = !attract;
@@ -1262,14 +1273,11 @@ async function main(): Promise<void> {
     view.render();
     updateGuides(alignment);
     placeCallout();
-    if (cams !== 'off' && !landing.open) {
+    if (toolCam && !landing.open) {
       boresight.update();
       view.renderInset(boresight.camera, insets.boresight);
+      placeCrosshair();
       placePinMark(approach);
-      if (cams === 'both') {
-        placeSideCam(approach);
-        view.renderInset(sideCam.camera, insets.side);
-      }
     }
 
     if (now - lastHud > 100 && !landing.open) {

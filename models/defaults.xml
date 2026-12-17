@@ -1,8 +1,9 @@
 <mujoco>
   <default>
     <!--
-      Collision bits: structure is 1, the end effector 2, grab handles 4. Structure touches
-      everything; the end effector and handles skip each other, so a handle's bar can go into the claw.
+      Collision bits: structure is 1, the end effector 2, grab handles 4, the claw's palm 8.
+      Structure touches all but the palm; the end effector and handles skip each other, so a
+      handle's bar can go between the claw's fingers, and the palm touches handles only.
     -->
     <geom contype="1" conaffinity="7" condim="3" friction="0.6 0.005 0.0001"/>
 
@@ -47,6 +48,9 @@
     </default>
     <default class="effector">
       <geom type="cylinder" contype="2" conaffinity="1" material="gold_anodized"/>
+    </default>
+    <default class="palm">
+      <geom type="cylinder" contype="8" conaffinity="4" mass="0" material="gold_anodized"/>
     </default>
 
     <!-- Empty solar-panel bays on the bus's sides: only drawn (the bus's inertia is set explicitly). -->

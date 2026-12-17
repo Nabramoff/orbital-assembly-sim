@@ -24,11 +24,10 @@ export class Servicer {
   readonly armQpos: readonly number[];
   readonly armDofs: readonly number[];
   readonly armRange: readonly (readonly [number, number])[];
-  /** The last link (it carries the end effector), the shoulder link, and the tool and seat sites. */
+  /** The last link (it carries the end effector), the shoulder link, and the tool site (the grab point, between the claw's fingers). */
   readonly endLink: number;
   readonly shoulder: number;
   readonly toolSite: number;
-  readonly seatSite: number;
   /** First dof of the bus free joint: vx vy vz (world), then wx wy wz (bus frame). */
   readonly busDof: number;
   /** Half sizes of the bus box (m). */
@@ -51,7 +50,6 @@ export class Servicer {
     this.endLink = requireId(mj, model, 'mjOBJ_BODY', 'link7');
     this.shoulder = requireId(mj, model, 'mjOBJ_BODY', 'link2');
     this.toolSite = requireId(mj, model, 'mjOBJ_SITE', 'tool');
-    this.seatSite = requireId(mj, model, 'mjOBJ_SITE', 'seat');
     this.busDof = model.jnt_dofadr[requireId(mj, model, 'mjOBJ_JOINT', 'bus')];
     const g = requireId(mj, model, 'mjOBJ_GEOM', 'bus');
     const size = model.geom_size;

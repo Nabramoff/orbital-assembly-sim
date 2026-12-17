@@ -3,7 +3,7 @@ import { loadModel, loadMujoco, refreshKinematics, type MjData, type MjModel, ty
 import { modelFiles } from '../src/sim/models';
 import { Session } from '../src/sim/session';
 import { Tumbler } from '../src/sim/tumbler';
-import { DEFAULT_GRAPPLE } from '../src/sim/grapple';
+import { DEFAULT_GRAPPLE, GRIPS } from '../src/sim/grapple';
 import { compose, invert, type Pose } from '../src/sim/assembly';
 import { measureLineUp, type LineUp } from '../src/sim/lineUp';
 import { measureMomentum, norm, sub } from '../src/sim/momentum';
@@ -259,9 +259,9 @@ describe('Mission 2: the satellite', () => {
     expect(s.mission.state).toBe('running');
   }, 120_000);
 
-  it('can be reached all the way round: lined up 25 cm out and seated on the pin, nothing touching', () => {
-    // The pin held still at six points of its turn, the arm sent to the line-up and then to the seated pose.
-    const down = s.home.quat;
+  it('can be reached all the way round: lined up 25 cm out and holding the bar, nothing touching', () => {
+    // The pin held still at six points of its turn, the arm sent to the line-up and then to the
+    // grab point on the bar, square on the handle with the bar across the fingers, as a grab holds it.
     for (const deg of [0, 60, 120, 180, 240, 300]) {
       start();
       const th = deg / DEG;
@@ -271,10 +271,11 @@ describe('Mission 2: the satellite', () => {
       for (let k = 0; k < 6; k++) data.qvel[satDof() + k] = 0;
       mj.mj_forward(model, data);
       s.reset(s.snapshot());
-      const pin = pinPose().pos;
+      const pin = pinPose();
+      const held = qnormalize(qmul(pin.quat, GRIPS[0]));
       let contacts = 0;
-      for (const goal of [vadd(pin, [0, 0, 0.25]), vsub(pin, [0, 0, 0.05])]) {
-        s.target = { pos: goal, quat: qnormalize(qmul(turn, down)) };
+      for (const goal of [vadd(pin.pos, [0, 0, 0.25]), pin.pos]) {
+        s.target = { pos: goal, quat: held };
         steps(25, () => (contacts = Math.max(contacts, data.ncon)));
         const tool = s.toolPose();
         expect(vnorm(vsub(tool.pos, goal)), `${deg}°`).toBeLessThan(0.002);

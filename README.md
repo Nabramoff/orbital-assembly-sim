@@ -6,12 +6,13 @@ MuJoCo does the physics, compiled to WebAssembly and running entirely in the bro
 
 **Live:** https://nabramoff.github.io/orbital-assembly-sim/
 
-**Status:** the game opens on a landing page: what it's about, how to play, a big Play button, and two things to fly. Behind it, the spacecraft fits a solar panel by itself while the camera circles.
+**Status:** the game opens on a landing page: what it's about, how to play, a big Play button, and three things to fly. Behind it, the spacecraft fits a solar panel by itself while the camera circles.
 
-- **Training** ([`?mission=training`](https://nabramoff.github.io/orbital-assembly-sim/?mission=training)). The autopilot shows you how, in Mission 1's scene, telling each step in the coach card and lighting the keys it's pressing on screen. First the physics: the arm tipping the spacecraft, the reaction wheels holding it, a stuck thruster and the thrusters stopping the spin. Then it fits panel 1 step by step. Panel 2 is yours, or watch it fit that one too. It isn't scored.
+- **Training** ([`?mission=training`](https://nabramoff.github.io/orbital-assembly-sim/?mission=training)). A two-minute tour of the controls, flown by the autopilot in Mission 1's scene, lighting each key as it's used: moving and turning the arm, what the thrusters are for, the tool camera and the approach panel, and a first grab. Then panel 1 is yours to carry in, and panel 2 after, or watch the autopilot fit them. It isn't scored.
 - **Mission 1, solar panel repair** ([`?mission=solar`](https://nabramoff.github.io/orbital-assembly-sim/?mission=solar)). The 150 kg servicer, 400 km above the Gulf of Mexico, has lost the solar panels from both its sides, and two replacements drift alongside. Fit both yourself, against the clock.
+- **Mission 2, tumbling satellite** ([`?mission=tumbler`](https://nabramoff.github.io/orbital-assembly-sim/?mission=tumbler)). A dead 350 kg satellite turns 4° a second beside the servicer. Catch its handle as it comes round, with Match Rotation (**Y**) to move the tool with it, then bring both spacecraft to rest together.
 
-Four more missions are listed as coming soon: debris cleanup, a tumbling satellite, a space-station payload, and docking. Press **Z** to put the whole thing in a real orbit. Every part then feels the small differences in Earth's gravity across the spacecraft, ported from [mjorbit](https://github.com/johnzhang3/mjorbit).
+Three more missions are listed as coming soon: debris cleanup, a space-station payload, and docking. Press **Z** to put the whole thing in a real orbit. Every part then feels the small differences in Earth's gravity across the spacecraft, ported from [mjorbit](https://github.com/johnzhang3/mjorbit).
 
 ## Run it locally
 
@@ -35,11 +36,12 @@ The same keys are drawn on screen. They light up while held, or while the traini
 | **F** | Steer the move keys by the tool instead, as the tool camera sees it: W goes straight down the tool's axis. |
 | **I K · J L · U O** | Turn the tool about its own axes, as the tool camera sees them: tip its axis up or down, swing it left or right, roll it (20°/s). |
 | **Shift** | Fine control: a quarter of the speed. |
-| **Space** | Grab the handle inside the capture envelope, or let go. |
+| **Space** | Grab a handle whose bar is between the fingers, square and still (see [Grab](#mission-1-solar-panel-repair)), or let go. |
 | **H** | Reaction-wheel attitude hold on (the default) or off. |
 | **R** | RCS thrusters on or off. They stop a tumble the wheels can't, and drain full wheels; their propellant costs score. |
-| **C** | Camera insets: tool camera and side view, tool camera only, none. |
+| **C** | The tool camera, on or off. |
 | **G** | Tips on or off. |
+| **Y** | Mission 2: Match Rotation on or off. Within 60 cm of the handle, the tool moves with it as it turns; line up, close in and grab as usual. |
 | **N** | Mission (fails on a hard collision, scored) or sandbox (neither). Restarts. The training is never scored. |
 | **Z** | Zero-g (the default), or a 400 km orbit with differential gravity and gravity-gradient torque. Restarts. |
 | **X** | X-ray: see through the bus to the wheels, which glow amber, then red, as they near their speed limit. |
@@ -53,34 +55,33 @@ The same keys are drawn on screen. They light up while held, or while the traini
 
 ## Lining up
 
-Two camera insets help put the tool on a handle, and a panel in its bay, without guessing at depth.
+The tool camera and the approach panel beside it put the tool on a handle without guessing at depth.
 
-- **Tool camera.** Looks straight out of the claw's palm, between its fingers, with a crosshair that turns green when a grab would take. With **F** on, the move keys steer exactly as this view sees it.
-- **Side view.** Looks square to the line of approach and to the main view, so it shows the distance the main view can't. While a panel is carried, it looks along the bay from in front of the bus. **C** cycles the insets.
+- **Tool camera.** Rides on the wrist, looking past the claw along the tool, the way a real arm's end-effector camera does. A crosshair marks the grab point between the fingers, a dashed line the tool's axis, and a diamond the handle; the crosshair turns green when a grab would take. With **F** on, the move keys steer exactly as this view sees it. **C** hides it.
+- **Approach panel.** The handle on a scope, with a ring for the 2 cm a grab needs and where the arm would stop if you let go now. Each row is one limit of a grab, range, angle, roll, speed and spin, and turns green once it's met. Space only grabs when they all are.
 
 The Arm panel gives the distance and angle to the nearest handle, and while a panel is carried, a glowing ghost in its bay and a line to it show what's left to line up.
 
 ## Training
 
-The autopilot flies, and the coach card at the top tells each step. The keys for the step glow on the on-screen keyboard, and the ones it's pressing light up. Until the claw is nearly at a handle, a tag names the target it's steering, and the target flashes. Each step lasts at least as long as its words take to read, and **Speed** runs it at 2× or 4×. **Take over**, a move key or a drag of the target hands you the arm at any point.
+A tour of the controls. The autopilot flies, and the coach card at the top tells each step: its keys glow on the on-screen keyboard and light up as it presses them, and what it's talking about glows gold. Each card stays up at least as long as its words take to read, and **Speed** runs it at 2× or 4×. **Take over**, a move key or a drag of the target hands you the arm at any point.
 
-1. **The physics.** The wheel hold goes off, and lifting the arm (the target first, up and back, the arm following it) tips the spacecraft about 19° the other way. The hold goes back on and the wheels turn it home; lowering the arm again tips it under 2°. Then a thruster valve sticks open for 2.5 s, with three and a half times the torque the wheels have, and the spacecraft tumbles. **R** switches on the thrusters, and they stop it.
+1. **Moving and turning.** W A S D move the target round a 10 cm square, then E and Q up and down, one key at a time, with the arm following. Then I and K, J and L, and U and O turn the tool 20° each way about its own axes.
+2. **Thrusters.** A thruster valve sticks open for 2.5 s, with three and a half times the torque the wheels have, and the spacecraft tumbles. **R** switches on the thrusters, and they stop it. A Momentum panel, under Attitude, keeps count meanwhile: the arm, the spacecraft and the wheels trade angular momentum, the total doesn't change, and the thrusters add to it from outside, by exactly what they push (see [Why the bus moves](#how-the-physics-works)). Narrow screens, under 720 px, hide the panels while the coach card is up.
+3. **A first grab.** The autopilot flies 25 cm over panel 1's handle, and the tool camera and the approach panel are explained. It turns the tool square to the handle and rolls it until the bar lies across the fingers, closes in along the tool (**F**, then **W**), and presses **Space** 8 cm out: the claw shuts on nothing, and the callout says why. Then it creeps in (**Shift**) until every row is green, and grabs.
+4. **Your turn.** Carry panel 1 into its bay and fit panel 2, with tips that follow what you're doing, or watch the autopilot do it, a step at a time.
 
-   Meanwhile a Momentum panel, under Attitude, keeps count: the arm, the spacecraft and the wheels trade angular momentum, the total doesn't change, and the thrusters add to it from outside, by exactly what they push (see [Why the bus moves](#how-the-physics-works)). Narrow screens, under 720 px, hide the panels while the coach card is up.
-2. **Panel 1.** The autopilot fits it in 12 steps, from moving over its handle to bringing the arm home. Each says which keys do it, and why it's done that way. The way home, where nothing new happens, goes by at 4×, unless you slow it with **Speed**.
-3. **Your turn.** Fly panel 2 in yourself, with tips that follow what you're doing, or watch the autopilot fit that one too.
-
-It takes under three minutes, and it always starts with the wheel hold on and the thrusters off. [`tests/training.test.ts`](tests/training.test.ts) flies all of it and panel 2 after, checking that the spacecraft tips, holds and recovers as the words say, and that nothing touches. The old `?mission=demo` link opens it too.
+It takes two minutes, and it always starts with the wheel hold on, the thrusters off and the keys steering by the view. [`tests/training.test.ts`](tests/training.test.ts) flies it, checking that each key lights on its own, that the stuck valve sets the spacecraft turning and the thrusters stop it, that the early Space is refused for being too far, and that nothing touches; then it fits both panels. The old `?mission=demo` link opens it too.
 
 ## Mission 1: solar panel repair
 
 - **Goal.** The servicer's two side bays are empty. Panel 1 goes into bay 1 (+y, on the right as the mission opens), then panel 2 into bay 2 (−y).
   - Each panel is 0.6 × 0.75 m and 3 kg, drifting and turning slowly off its side of the bus.
   - The next panel is tagged, and a pulsing ghost in its bay shows exactly where it goes.
-- **Tips.** The coach card follows what you're doing: fly to the handle, point down at it, close in, grab, lift clear, turn the panel to face out, carry it round, square it up, push it in. **G** hides them. The [training](#training) fits panel 1 for you first, switching to steering by the tool where a person would.
-- **Grab.** Fly the tool to about 25 cm out from the panel's handle, point it straight at the bar, and close in slowly.
-  - Press **Space** inside the capture envelope: within 4 cm and 12°, closing under 3 cm/s and turning under 3°/s.
-  - The panels' handles are keyed: during the draw-in the tool turns to the one roll they accept, so every panel ends up held the same way.
+- **Tips.** The coach card follows what you're doing: fly to the handle, point down at it, close in, grab, lift clear, turn the panel to face out, carry it round, square it up, push it in. **G** hides them. The [training](#training) grabs panel 1 for you first.
+- **Grab.** Fly the tool to about 25 cm out from the panel's handle, point it straight at the handle, roll it until the bar lies across the fingers, and close in slowly.
+  - Press **Space** with the bar between the fingers: within 2 cm of the grab point, the tool within 8° of square to the handle and the bar within 10° of lying across the fingers, closing under 3 cm/s and turning under 3°/s.
+  - Anywhere else the claw shuts on nothing, and a callout says why. Nothing pulls a bar in from further out or turns the claw to it: the fingers only close on what's already between them.
 - **Latch.** Bring the panel within 5 cm and 10° of its bay, moving under 3 cm/s and turning under 3°/s. The latch then takes over:
   - the arm draws the panel the rest of the way in;
   - a weld closes at the exact pose the panel and bay are in (unstretched, like the grapple's, so momentum stays clean);
@@ -98,7 +99,7 @@ It takes under three minutes, and it always starts with the wheel hold on and th
   - Taller than wide, it has the least inertia, and the handles stay pointing where they started.
 - **Why the wrist roll is continuous.** Turning a panel to face its bay while carrying it round the bus winds the wrist roll a long way. With end stops, some grips couldn't be brought round. With a slip ring, as on the roll joints of some 7-joint arms, they always can.
 - **The autopilot.** [`src/sim/autopilot.ts`](src/sim/autopilot.ts) flies the mission like a careful player, in legs a person would recognise: move first, then turn, then close in, and pause for the wheels to settle. It moves the same target the keys do, and the arm follows it the same way.
-  - The training is its first panel, told step by step.
+  - The training flies the approach and grab, told step by step, and **Watch it** at its end has it fit the rest.
   - [`tests/level1.test.ts`](tests/level1.test.ts) flies both panels and checks:
     - that each latch holds;
     - that the mission completes with nothing touching and the bus never more than 3.8° off (1.04° RMS);
@@ -166,7 +167,7 @@ GitHub Pages can't send the cross-origin isolation headers (COOP/COEP) that mult
   - Joint speeds are capped at 20°/s, and commands stay inside the joint limits. The wrist roll has no limits: see Mission 1.
   - A command can't run more than 0.15 rad ahead of a blocked joint.
   - The move keys steer by the view, kept level however steeply the camera looks down, or with **F** by the tool. The turn keys always turn the tool about its own axes, as the tool camera sees them.
-- **Grabbing.** The end effector is a claw: three jointed fingers on a round palm, two on one side and one on the other, which curl shut round the bar of a grab handle, the single finger closing between the pair so they clasp it from both sides. Grabbing by a fixture made for it, rather than the object itself, is how real space arms (Canadarm2, for one) handle things. Pressing Grab inside the capture envelope (within 4 cm of the bar's middle, axes within 12°, closing under 3 cm/s, turning under 3°/s) starts the draw-in. The arm steers the open claw down over the bar and the fingers curl shut as it comes in; the claw and the handle don't collide with each other. Pressing it outside the envelope snaps the claw shut on nothing, and a callout beside it says why: too far, not lined up, or moving or turning too fast. An unkeyed handle, like the box's, keeps the roll it was captured at, and the fingers turn about the tool's axis to lie across its bar; a keyed one, like the panels', turns the tool to the one roll it accepts. Once the bar sits in the seat, a weld constraint switches on at exactly that pose. The claw is only drawn: the weld does the holding, and a hidden cylinder carries its mass and stands in for it in collisions.
+- **Grabbing.** The end effector is a claw: three jointed fingers on a round palm, two on one side and one on the other, which curl shut round the bar of a grab handle, the single finger closing between the pair so they clasp it from both sides. Grabbing by a fixture made for it, rather than the object itself, is how real space arms (Canadarm2, for one) handle things. Pressing Grab only takes a bar that's already between the fingers: within 2 cm of the grab point, the tool within 8° of square to the handle and the bar within 10° of lying straight across the fingers, closing under 3 cm/s and turning under 3°/s. The fingers then curl shut while the arm centres the bar on the grab point, a centimetre or two and a few degrees, whichever way round the claw is (it holds a bar just as well half a turn about its axis). Anywhere else the claw snaps shut on nothing, and a callout beside it says why: too far, not square, not across the fingers, or moving or turning too fast. The fingers pass through the handle, but the palm is solid: a bar pushed past the grab point stops against it, 1.8 cm on. Once the bar is on the grab point, a weld constraint switches on at exactly that pose. The claw is only drawn: the weld does the holding, and a hidden cylinder carries its mass and stands in for it in collisions.
 - **Why the weld closes last.** MuJoCo's weld pushes its two bodies at two slightly different points whenever it's stretched, which adds a tiny net torque. Easing the weld's target pose to pull the handle in stretched it for a second and leaked 1e-3 N·m·s. Letting the arm do the drawing in and closing the weld unstretched, with a stiff 5 ms weld so carrying doesn't flex it, keeps the whole capture–carry–release sequence within 1e-7 N·m·s.
 - **Attitude hold.** The three wheels hold the bus at the attitude it had at reset. The controller is a cascade: the attitude error sets a desired turn rate, capped at 2°/s, and the wheels torque the bus toward that rate. It also cancels the gyroscopic coupling from the bus's spin and the momentum stored in the wheels. Gains are critically damped (natural frequency 0.5 rad/s), so a 10° error comes back in about 20 s without overshooting. Each wheel's motor torque turns its rotor one way and the bus the other.
   - Limits follow mjorbit's wheel model: no more than 0.2 N·m per wheel, and no torque that would push a wheel past 600 rad/s (~3.8 N·m·s stored).

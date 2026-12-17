@@ -52,15 +52,16 @@
                 <geom class="housing" fromto="0 0 0 0 0 0.06" size="0.05" mass="1"/>
                 <!--
                   The end effector, a claw: three jointed fingers that curl shut round a grab
-                  handle's bar. "tool" is the capture point, between the open fingertips (and the
-                  point the IK steers); "seat" is where the middle of a captured bar ends up once the
-                  latch draws it in. Both z axes point out of the tool.
-                  The claw is drawn by src/render/claw.ts; this hidden cylinder carries its mass and
-                  stands in for it in collisions.
+                  handle's bar. "tool" is the grab point, between the fingers, where the middle of a
+                  held bar sits (and the point the IK steers); its z axis points out of the tool.
+                  The claw is drawn by src/render/claw.ts; the hidden cylinder carries its mass and
+                  stands in for it in collisions. Handles pass through that one, so a bar can go
+                  between the fingers, but not through the palm: pushed in, a bar stops against it,
+                  1.8 cm short of the grab point.
                 -->
                 <geom name="effector" class="effector" fromto="0 0 0.06 0 0 0.16" size="0.07" mass="1.5" group="3"/>
-                <site name="tool" pos="0 0 0.17" size="0.012"/>
-                <site name="seat" pos="0 0 0.12" size="0.008"/>
+                <geom name="palm" class="palm" fromto="0 0 0.06 0 0 0.092" size="0.058" group="3"/>
+                <site name="tool" pos="0 0 0.12" size="0.012"/>
               </body>
             </body>
           </body>

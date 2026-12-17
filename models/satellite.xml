@@ -15,7 +15,7 @@
     Its corners sweep 0.5 m from the spin axis, 15 cm clear of the servicer's front face.
     The start pose and spin live in tumbler.xml's keyframe; the pose here is the same.
   -->
-  <body name="satellite" pos="1.05 0 -0.2">
+  <body name="satellite" pos="1.05 0 -0.15">
     <freejoint name="satellite"/>
     <inertial pos="0 0 0" mass="350" diaginertia="24.8 24.8 28.6"/>
     <geom name="satellite" class="payload" type="box" size="0.35 0.35 0.3" mass="0"/>
@@ -30,11 +30,11 @@
     <geom class="visual" type="cylinder" fromto="-0.19 0.14 0.35 -0.19 0.14 0.36" size="0.08" material="paint_white"/>
     <geom class="visual" type="cylinder" fromto="-0.23 -0.17 0.304 -0.25 -0.19 0.37" size="0.035" material="black"/>
     <!-- The grapple fixture: a stalk on the top deck and the panels' handle on it. -->
-    <geom class="fixture_base" fromto="0.2 0 0.3 0.2 0 0.37" size="0.02" mass="0"/>
-    <geom class="grab_handle" fromto="0.14 0 0.37 0.26 0 0.37" size="0.007" mass="0"/>
-    <geom class="grab_handle" fromto="0.14 0 0.37 0.14 0 0.475" size="0.007" mass="0"/>
-    <geom class="grab_handle" fromto="0.26 0 0.37 0.26 0 0.475" size="0.007" mass="0"/>
-    <geom class="grab_handle" fromto="0.14 0 0.475 0.26 0 0.475" size="0.01" mass="0"/>
+    <geom class="fixture_base" fromto="0.2 0 0.3 0.2 0 0.325" size="0.02" mass="0"/>
+    <geom class="grab_handle" fromto="0.12 0 0.325 0.28 0 0.325" size="0.007" mass="0"/>
+    <geom class="grab_handle" fromto="0.12 0 0.325 0.12 0 0.475" size="0.007" mass="0"/>
+    <geom class="grab_handle" fromto="0.28 0 0.325 0.28 0 0.475" size="0.007" mass="0"/>
+    <geom class="grab_handle" fromto="0.12 0 0.475 0.28 0 0.475" size="0.01" mass="0"/>
     <site name="satellite_grapple" pos="0.2 0 0.475" size="0.01"/>
   </body>
 </mujoco>
