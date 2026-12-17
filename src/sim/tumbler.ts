@@ -1,7 +1,7 @@
 import type { Objective, Session } from './session';
 import type { LatchState } from './grapple';
 
-/** Mission 3's rules. */
+/** Mission 2's rules. */
 export interface TumblerRules {
   /** Attached, with the satellite and the servicer both turning slower than this (°/s, inertial)… */
   restRateDeg: number;
@@ -29,7 +29,7 @@ export interface TumblerStats {
 const blankStats = (): TumblerStats => ({ captureSpeed: null, captureSpinDeg: null, latchedAt: null, stabilizeTime: null });
 
 /**
- * Mission 3, the tumbling satellite: catch the dead satellite by its pin, then bring the two
+ * Mission 2, the tumbling satellite: catch the dead satellite by its handle, then bring the two
  * spacecraft to rest together. Done once it's held and both it and the servicer turn slower than
  * 0.5°/s, measured in the inertial frame, for five simulated seconds without a break. Spinning
  * together doesn't count: two craft locked together can have no spin relative to each other and

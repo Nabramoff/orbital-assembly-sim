@@ -16,8 +16,8 @@ export interface MissionSpec {
 export const MISSIONS: readonly MissionSpec[] = [
   { id: 'training', tag: 'Start here', title: 'Training', file: 'level1.xml' },
   { id: 'solar', tag: 'Mission 1', title: 'Solar panel repair', file: 'level1.xml' },
-  { id: 'debris', tag: 'Mission 2', title: 'Debris cleanup', summary: 'Catch loose bolts and a dead cubesat, and stow them.' },
-  { id: 'tumbler', tag: 'Mission 3', title: 'Tumbling satellite', file: 'tumbler.xml' },
+  { id: 'tumbler', tag: 'Mission 2', title: 'Tumbling satellite', file: 'tumbler.xml' },
+  { id: 'debris', tag: 'Mission 3', title: 'Debris cleanup', summary: 'Catch loose bolts and a dead cubesat, and stow them.' },
   { id: 'station', tag: 'Mission 4', title: 'Station payload', summary: 'Mount an experiment on the outside of a space station.' },
   { id: 'docking', tag: 'Mission 5', title: 'Docking', summary: 'Fly the whole servicer in on thrusters and dock.' },
 ];

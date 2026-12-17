@@ -66,7 +66,7 @@ export type MatchResult = 'on' | 'off' | 'far' | 'busy' | 'none';
 
 /**
  * What a run is for, checked every control update after the latches: Mission 1's bays all filled,
- * or Mission 3's satellite caught and brought to rest. Done once `complete` is true.
+ * or Mission 2's satellite caught and brought to rest. Done once `complete` is true.
  */
 export interface Objective {
   readonly complete: boolean;
@@ -95,7 +95,7 @@ export interface SessionOptions {
   matchRotation?: boolean;
   /**
    * Holding a target that flew free before it was caught, the arm holds it still relative to the
-   * bus, rather than at a place in space: the two become one spacecraft (Mission 3).
+   * bus, rather than at a place in space: the two become one spacecraft (Mission 2).
    */
   holdInBusFrame?: boolean;
   orbit?: OrbitSpec;

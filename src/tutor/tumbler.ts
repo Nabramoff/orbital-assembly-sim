@@ -56,7 +56,7 @@ export function matchCue(a: Approach, m: MatchRotation, rateLimit: number, basis
 }
 
 /**
- * Mission 3's guide, in the coach card (and the instrument's next step, tips or not): fly over the
+ * Mission 2's guide, in the coach card (and the instrument's next step, tips or not): fly over the
  * satellite's pin, match its rotation (Y), line up and close in as on a pin at rest, grab, then keep
  * the wheels holding until both spacecraft are still. Every step comes from what's measured live.
  */

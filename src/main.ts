@@ -65,7 +65,7 @@ const ZERO: V3 = [0, 0, 0];
 const LANDING_SPIN = 0.3;
 
 type Section = { title: string; keys: [string, string][] };
-/** Every control, and the mission's rules: Mission 3 adds Match Rotation (Y). */
+/** Every control, and the mission's rules: Mission 2 adds Match Rotation (Y). */
 const helpFor = (tumbling: boolean): Section[] => [
   {
     title: 'Arm',
@@ -107,7 +107,7 @@ const helpFor = (tumbling: boolean): Section[] => [
   },
   tumbling
     ? {
-        title: 'Mission 3',
+        title: 'Mission 2',
         keys: [
           ['Match', `Y, within ${MATCH.range * 100} cm of the handle: the tool moves with it. Tracking isn’t a grab`],
           ['Grab', `Space, within ${CAPTURE_ENVELOPE.distance * 100} cm and ${CAPTURE_ENVELOPE.angleDeg}° of the handle, under ${CAPTURE_ENVELOPE.speed * 100} cm/s and ${CAPTURE_ENVELOPE.rateDeg}°/s against it`],
@@ -194,7 +194,7 @@ async function main(): Promise<void> {
   const model = loadModel(mj, modelFiles, MISSION.file!);
   const data = new mj.MjData(model);
   const dt: number = model.opt.timestep;
-  // Mission 3 catches a tumbling satellite, with Match Rotation, and holds it against the bus once
+  // Mission 2 catches a tumbling satellite, with Match Rotation, and holds it against the bus once
   // caught; the training and Mission 1 fill the bays.
   const TUMBLING = MISSION.id === 'tumbler';
   const session = new Session(
@@ -325,7 +325,7 @@ async function main(): Promise<void> {
         { key: 'score', label: 'Score' },
       ])
     : null;
-  // Mission 3: the satellite's own spin (inertial), and the servicer's, what the wheels have taken and the fuel used.
+  // Mission 2: the satellite's own spin (inertial), and the servicer's, what the wheels have taken and the fuel used.
   const satellitePanel = tumbler
     ? new Panel(right, 'Satellite', [
         { key: 'spin', label: 'Spin', big: true },
@@ -663,7 +663,7 @@ async function main(): Promise<void> {
   /** The run on now is the training. */
   const inTraining = () => current?.id === 'training';
 
-  /** Mission 3's debrief: how gently it was caught, how hard the spacecraft was shaken, how quickly both came to rest, the fuel, and any distinctions. */
+  /** Mission 2's debrief: how gently it was caught, how hard the spacecraft was shaken, how quickly both came to rest, the fuel, and any distinctions. */
   const showTumblerEnd = (t: Tumbler) => {
     const st = mission.stats;
     const ts = t.stats;
@@ -1131,7 +1131,7 @@ async function main(): Promise<void> {
   const updateInstrument = (look: LineUp) => {
     const sc = look.scope;
     const show = !!sc && !attract && !landing.open && !runOver();
-    // Mission 3's header also carries Match Rotation's state, so its title is just "Handle".
+    // Mission 2's header also carries Match Rotation's state, so its title is just "Handle".
     const title = !sc ? '' : sc.kind === 'pin' ? (tumbler ? 'Handle' : `${capitalize(targetName(sc.index))} handle`) : capitalize(assembly?.order[sc.index]?.bay ?? 'bay');
     // On a phone's small inset: "Handle 1" for panel 1's handle.
     const short = sc?.kind === 'pin' ? `Handle ${targetName(sc.index).match(/\d+/)?.[0] ?? ''}`.trim() : title;

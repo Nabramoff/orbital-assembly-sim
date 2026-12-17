@@ -225,7 +225,7 @@ function addRigidSpin(w: V3, about: V3): void {
   mj.mj_forward(model, data);
 }
 
-describe('Mission 3: the satellite', () => {
+describe('Mission 2: the satellite', () => {
   it('turns 4°/s about its vertical principal axis, its pin 20 cm off the axis at about 1.4 cm/s, nothing touching', () => {
     start();
     refreshKinematics(mj, model, data);
@@ -285,7 +285,7 @@ describe('Mission 3: the satellite', () => {
   }, 300_000);
 });
 
-describe('Mission 3: caught by following the guide', () => {
+describe('Mission 2: caught by following the guide', () => {
   for (const deg of [4, -4, 0]) {
     it(`${deg}°/s: Y if it’s turning, line up, close in, grab; then both brought to rest, momentum conserved`, () => {
       start(deg);
@@ -351,7 +351,7 @@ describe('Mission 3: caught by following the guide', () => {
   }
 });
 
-describe('Mission 3: Match Rotation', () => {
+describe('Mission 2: Match Rotation', () => {
   it('engaged off the pin’s line, it keeps that offset until the player moves it, and the move stays', () => {
     start();
     const p = new Player();
@@ -474,7 +474,7 @@ describe('Mission 3: Match Rotation', () => {
   }, 60_000);
 });
 
-describe('Mission 3: slip, release, retry, rest', () => {
+describe('Mission 2: slip, release, retry, rest', () => {
   it('a grab that slips hands the arm back to Match Rotation, and the next try holds', () => {
     start();
     const p = new Player();
